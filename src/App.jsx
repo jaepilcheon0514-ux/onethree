@@ -2,7 +2,10 @@ import { useState, useEffect } from 'react'
 import DaeguMap from './components/DaeguMap'
 import ListingCard from './components/ListingCard'
 import PropertyModal from './components/PropertyModal'
+import RealtorAuthModal from './components/RealtorAuthModal'
+import RealtorPostModal from './components/RealtorPostModal'
 import { DISTRICTS, MOCK_LISTINGS } from './data/mockListings'
+import ListingModal from './components/ListingModal'
 
 function App() {
   const [lang, setLang] = useState('KR') // KR | EN | 中文
@@ -86,13 +89,14 @@ function App() {
         </section>
       </main>
 
-      {/* 상세보기 모달 */}
-      {selectedListing && (
-        <PropertyModal 
-          listing={selectedListing} 
-          onClose={() => setSelectedListing(null)} 
-        />
-      )}
+      {/* 부동산 공인중개사 로그인 모달 */}
+      {selectedListing && <RealtorAuthModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
+      {/* 매물 상세보기 모달 (공인중개사가 아닌 경우) */}
+      {!selectedListing?.agentName && selectedListing && <PropertyModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
+      {/* 공인중개사 매물 등록 모달 (업로드 단계 1 → 2 로 전환) */}
+      {selectedListing?.agentName && <RealtorPostModal isOpen={!!selectedListing} onClose={() => setSelectedListing(null)} />}
+      {/* ListingModal: 이미지 갤러리 + 가격 비교 (공인중개사 리뷰 후) */}
+      {selectedListing?.hasReview && <ListingModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
     </div>
   )
 }
