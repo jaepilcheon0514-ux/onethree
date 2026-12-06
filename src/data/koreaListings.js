@@ -1,0 +1,47 @@
+// OneThree - 대한민국 전국 주요 도시 12 개 매물 데이터
+export const KOREA_DISTRICTS = [
+  { key: 'all', kr: '전국', en: 'Nationwide', avgDeposit: 380, avgRent: 45 },
+  { key: 'seoul-hongdae', kr: '서울 홍대/연남', en: 'Seoul Hongdae/Yeonnam', avgDeposit: 280, avgRent: 55 },
+  { key: 'seoul-itaewon', kr: '서울 이태원', en: 'Seoul Itaewon', avgDeposit: 350, avgRent: 60 },
+  { key: 'seoul-gangnam', kr: '서울 강남역', en: 'Seoul Gangnam', avgDeposit: 400, avgRent: 70 },
+  { key: 'seoul-sungsu', kr: '서울 성수동', en: 'Seoul Sungsu-dong', avgDeposit: 320, avgRent: 65 },
+  { key: 'incheon-sendoo', kr: '인천 송도국제도시', en: 'Incheon Sendoo', avgDeposit: 450, avgRent: 50 },
+  { key: 'suwon-yeongtong', kr: '수원 영통', en: 'Suwon Yeongtong', avgDeposit: 380, avgRent: 52 },
+  { key: 'busan-haundae', kr: '부산 해운대', en: 'Busan Haeundae', avgDeposit: 400, avgRent: 58 },
+  { key: 'busan-seomyeon', kr: '부산 서면', en: 'Busan Seomyeon', avgDeposit: 360, avgRent: 55 },
+  { key: 'daegu-seo-gu', kr: '대구 서구 (원대·비산)', en: 'Daegu Seo-gu', avgDeposit: 300, avgRent: 40 },
+  { key: 'daegu-buk-gu', kr: '대구 북구 (경북대)', en: 'Daegu Buk-gu', avgDeposit: 320, avgRent: 45 },
+  { key: 'daegu-jung-gu', kr: '대구 중구 (반월당)', en: 'Daegu Jung-gu', avgDeposit: 380, avgRent: 50 },
+  { key: 'daejeon-yuseong', kr: '대전 유성구', en: 'Daejeon Yuseong', avgDeposit: 280, avgRent: 42 },
+  { key: 'jeju-yeondong', kr: '제주 연동', en: 'Jeju Yeondong', avgDeposit: 350, avgRent: 48 },
+];
+
+const INTERIOR_IMAGE_IDS = [
+  'photo-1522708323590-d24dbb6b0267', // 원룸
+  'photo-1493809842364-78817add7ffb', // 따뜻한 조명
+  'photo-1536376072261-38c75010e6c9', // 현대적
+  'photo-1484154218962-a1c002085d2f', // 오피스텔 1
+  'photo-1493800667732-a076e6d54ae9', // 오피스텔 2
+  'photo-1554995207-c18c203602cb', // 오피스텔 3
+  'photo-1512917774080-9991f1c4c750', // 아파트 1
+  'photo-1502672260266-1c1ef2d93688', // 아파트 2
+  'photo-1522771753735-4a501666ed2e'  // 아파트 3
+];
+
+export const KOREA_LISTINGS = [
+  { id: 'seoul-hongdae-01', district: '서울 홍대/연남', city: '서울', neighborhood: '홍대입구 연남로 75', subway: '홍대입구역 도보 3 분', property_type: 'Studio', transaction_type: '월세', roomCount: '원룸', deposit: 220, monthly_rent: 45, maintenance_fee: 8, area_m2: 19.5, location_coords: { lat: 37.5602, lng: 126.9280 }, tags: ['English-Speaking Agent', 'ARC 전입신고'], interior_images: [INTERIOR_IMAGE_IDS[0], INTERIOR_IMAGE_IDS[4], INTERIOR_IMAGE_IDS[6]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[0]}`, description_kr: '홍대입구 연남로 분위기 있는 원룸입니다.', description_en: 'Cozy studio near Hongdae.' },
+  { id: 'seoul-hongdae-02', district: '서울 홍대/연남', city: '서울', neighborhood: '연남동 123', subway: '홍대입구역 도보 5 분', property_type: 'Apartment', transaction_type: '전세', roomCount: '투룸', deposit: 350, monthly_rent: 65, maintenance_fee: 12, area_m2: 28.0, location_coords: { lat: 37.5610, lng: 126.9290 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[1], INTERIOR_IMAGE_IDS[5], INTERIOR_IMAGE_IDS[3]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[1]}`, description_kr: '연남동 감성 아파트입니다.', description_en: 'Yeonnamdong apartment.' },
+  { id: 'seoul-itaewon-01', district: '서울 이태원', city: '서울', neighborhood: '이태원로 25 가길 12', subway: '이태원역 도보 2 분', property_type: 'Officetel', transaction_type: '월세', roomCount: '오피스텔', deposit: 350, monthly_rent: 68, maintenance_fee: 15, area_m2: 24.0, location_coords: { lat: 37.5243, lng: 126.9976 }, tags: ['English-Speaking Agent', 'ARC 전입신고'], interior_images: [INTERIOR_IMAGE_IDS[2], INTERIOR_IMAGE_IDS[0], INTERIOR_IMAGE_IDS[4]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[2]}`, description_kr: '이태원역 오피스텔입니다.', description_en: 'Officetel in Itaewon.' },
+  { id: 'seoul-sungsu-01', district: '서울 성수동', city: '서울', neighborhood: '성수동 783 번길 25', subway: '성수역 도보 3 분', property_type: 'Studio', transaction_type: '월세', roomCount: '원룸', deposit: 280, monthly_rent: 55, maintenance_fee: 10, area_m2: 22.0, location_coords: { lat: 37.5496, lng: 127.0508 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[1], INTERIOR_IMAGE_IDS[6], INTERIOR_IMAGE_IDS[0]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[1]}`, description_kr: '성수동 로프트 원룸입니다.', description_en: 'Sungsudong loft studio.' },
+  { id: 'incheon-sendoo-01', district: '인천 송도국제도시', city: '인천', neighborhood: '송도대로 785 번길 203', subway: '공항철도 송도역 도보 4 분', property_type: 'Apartment', transaction_type: '월세', roomCount: '투룸', deposit: 480, monthly_rent: 52, maintenance_fee: 18, area_m2: 36.0, location_coords: { lat: 37.4589, lng: 126.7058 }, tags: ['English-Speaking Agent', 'ARC 전입신고'], interior_images: [INTERIOR_IMAGE_IDS[3], INTERIOR_IMAGE_IDS[4], INTERIOR_IMAGE_IDS[2]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[3]}`, description_kr: '송도국제도시 현대 아파트입니다.', description_en: 'Sendoo international apartment.' },
+  { id: 'suwon-yeongtong-01', district: '수원 영통', city: '경기', neighborhood: '경희로 45 번길 22', subway: '경희대역 도보 3 분', property_type: 'Officetel', transaction_type: '월세', roomCount: '원룸', deposit: 380, monthly_rent: 50, maintenance_fee: 12, area_m2: 26.0, location_coords: { lat: 37.2635, lng: 127.0284 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[5], INTERIOR_IMAGE_IDS[1], INTERIOR_IMAGE_IDS[6]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[5]}`, description_kr: '경희대 오피스텔입니다.', description_en: 'Kyung Hee officetel.' },
+  { id: 'busan-haundae-01', district: '부산 해운대', city: '부산', neighborhood: '해운대 해안로 68', subway: '해운대역 도보 5 분', property_type: 'Apartment', transaction_type: '월세', roomCount: '투룸', deposit: 420, monthly_rent: 60, maintenance_fee: 15, area_m2: 30.0, location_coords: { lat: 35.3386, lng: 129.1544 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[4], INTERIOR_IMAGE_IDS[3], INTERIOR_IMAGE_IDS[5]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[4]}`, description_kr: '해운대 해변 아파트입니다.', description_en: 'Haeundae beach apartment.' },
+  { id: 'busan-seomyeon-01', district: '부산 서면', city: '부산', neighborhood: '중앙대로 345', subway: '부산역 도보 7 분', property_type: 'Officetel', transaction_type: '전세', roomCount: '원룸', deposit: 360, monthly_rent: 58, maintenance_fee: 14, area_m2: 23.0, location_coords: { lat: 35.1790, lng: 129.0769 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[2], INTERIOR_IMAGE_IDS[4], INTERIOR_IMAGE_IDS[0]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[2]}`, description_kr: '부산 서면 오피스텔입니다.', description_en: 'Busan Seomyeon officetel.' },
+  { id: 'daegu-seo-gu-01', district: '대구 서구 (원대·비산)', city: '대구', neighborhood: '서구 원대동 제 3 산업단지', subway: '원대역 도보 5 분', property_type: 'Studio', transaction_type: '월세', roomCount: '원룸', deposit: 200, monthly_rent: 35, maintenance_fee: 5, area_m2: 23.1, location_coords: { lat: 35.8496, lng: 128.5946 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[0], INTERIOR_IMAGE_IDS[6], INTERIOR_IMAGE_IDS[1]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[0]}`, description_kr: '원대동 원룸입니다.', description_en: 'Wondae-dong studio.' },
+  { id: 'daegu-buk-gu-01', district: '대구 북구 (경북대)', city: '대구', neighborhood: '북구 산격동 경북대학교', subway: '동성로역 환승', property_type: 'Studio', transaction_type: '월세', roomCount: '원룸', deposit: 300, monthly_rent: 40, maintenance_fee: 5, area_m2: 24.8, location_coords: { lat: 35.8635, lng: 128.6295 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[1], INTERIOR_IMAGE_IDS[0], INTERIOR_IMAGE_IDS[3]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[1]}`, description_kr: '경북대 원룸입니다.', description_en: 'KNU studio.' },
+  { id: 'daegu-jung-gu-01', district: '대구 중구 (반월당)', city: '대구', neighborhood: '중구 삼덕동 동성로', subway: '반월당역 도보 4 분', property_type: 'Officetel', transaction_type: '월세', roomCount: '오피스텔', deposit: 500, monthly_rent: 55, maintenance_fee: 9, area_m2: 29.7, location_coords: { lat: 35.8671, lng: 128.6066 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[5], INTERIOR_IMAGE_IDS[2], INTERIOR_IMAGE_IDS[3]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[5]}`, description_kr: '반월당 오피스텔입니다.', description_en: 'Banwoldang officetel.' },
+  { id: 'daejeon-yuseong-01', district: '대전 유성구', city: '대전', neighborhood: '유성대로 394 번길', subway: '동서선 환승', property_type: 'Apartment', transaction_type: '전세', roomCount: '투룸', deposit: 280, monthly_rent: 42, maintenance_fee: 10, area_m2: 35.0, location_coords: { lat: 36.3394, lng: 127.3875 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[6], INTERIOR_IMAGE_IDS[5], INTERIOR_IMAGE_IDS[4]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[6]}`, description_kr: '대덕단지 아파트입니다.', description_en: 'Daecheong R&D apartment.' },
+  { id: 'jeju-yeondong-01', district: '제주 연동', city: '제주', neighborhood: '연천로 165 번길', subway: '성산역 도보 12 분', property_type: 'Studio', transaction_type: '단기임대', roomCount: '원룸', deposit: 350, monthly_rent: 48, maintenance_fee: 8, area_m2: 21.0, location_coords: { lat: 33.3782, lng: 126.6026 }, tags: ['English-Speaking Agent'], interior_images: [INTERIOR_IMAGE_IDS[3], INTERIOR_IMAGE_IDS[4], INTERIOR_IMAGE_IDS[0]], image_url: `https://images.unsplash.com/photo-${INTERIOR_IMAGE_IDS[3]}`, description_kr: '제주 해변 원룸입니다.', description_en: 'Jeju beach studio.' }
+];
+
+export default KOREA_LISTINGS;
