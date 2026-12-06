@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { X, Globe, BookOpen } from 'lucide-react'
+import { X, Globe, BookOpen, Home } from 'lucide-react'
 
 export default function PropertyModal({ listing, onClose }) {
   const [translatedText, setTranslatedText] = useState(null)
@@ -51,7 +51,7 @@ export default function PropertyModal({ listing, onClose }) {
         {/* 헤더 */}
         <div className="flex items-center justify-between p-4 border-b bg-slate-50">
           <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-            <Home className="text-primary" size={24} /> {listing?.title || '매물 정보'}
+            <Home size={24} /> {listing?.title || '매물 정보'}
           </h2>
           <button 
             onClick={onClose}
@@ -133,14 +133,14 @@ export default function PropertyModal({ listing, onClose }) {
             <button
               onClick={handleTranslate}
               disabled={loading || !listing.descriptionKR}
-              className="btn-primary"
+              className="px-4 py-2 bg-teal-700 text-white rounded hover:bg-teal-800 transition font-semibold text-xs inline-flex items-center gap-1"
             >
               {loading ? '번역 중...' : '영어 번역하기'}
             </button>
             <button
               onClick={handleExplain}
               disabled={loading || !listing.descriptionKR}
-              className="btn-accent"
+              className="px-4 py-2 bg-rose-600 text-white rounded hover:bg-rose-700 transition font-semibold text-xs inline-flex items-center gap-1"
             >
               {loading ? '처리 중...' : '용어 해설하기'}
             </button>
