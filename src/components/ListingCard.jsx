@@ -51,9 +51,9 @@ export default function ListingCard({ listing }) {
         {/* 상태 태그 */}
         {(listing.expat_tags || listing.status) && (
           <div className="flex flex-wrap gap-1 pt-1">
-            {['English', 'ARC', 'Short-Term', 'Full Option'].some(t => listing.expat_tags?.includes(t)) && (
+            {['English', 'ARC', 'Short-Term', 'Full Option'].some(tag => listing.expat_tags?.includes(tag)) && (
               <span className="text-[10px] bg-teal-50 text-teal-700 px-2 py-0.5 rounded border border-teal-100">
-                {t.replace('-','')}
+                {tag.replace('-','')}
               </span>
             )}
           </div>

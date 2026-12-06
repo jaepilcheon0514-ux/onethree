@@ -1,3 +1,56 @@
+import { DISTRICTS, MOCK_LISTINGS } from './mockListings'
+
+export const KOREA_DATA = {
+  districts: DISTRICTS,
+  listings: MOCK_LISTINGS
+}
+
+// 빈 데이터 시나리오를 위한 emptyListings() 함수
+export const emptyListings = () => ({
+  districts: DISTRICTS.map(d => ({ ...d, count: 0 })),
+  listings: []
+})
+
+// localStorage 에 mock 데이터 저장 및 로드
+export const saveMockDataToStorage = (data) => {
+  localStorage.setItem('korea_listings', JSON.stringify(data))
+}
+
+export const loadMockDataFromStorage = () => {
+  const saved = localStorage.getItem('korea_listings')
+  return saved ? JSON.parse(saved) : KOREA_DATA
+}
+
+export const resetMockDataToDefault = () => {
+  saveMockDataToStorage(KOREA_DATA)
+}
+
+// nationwide mock data for KoreaMap & listings feed (서울, 경기·인천, 부산, 대구, 광주, 제주 등)
+export const nationwideMockListings = [
+  // 서울 - 홍대 지역
+  { id: 'S1', title: '홍대 앞 아파트 · 영어 가이드 중개사', district: '홍대', neighborhood: '성북구', area_m2: 48.5, deposit: 100, monthly_rent: 35, maintenance_fee: 10, expat_tags: ['English', 'ARC'], status: 'Available' },
+  // 서울 - 강남 지역
+  { id: 'S2', title: '강남역 빌라 · 풀옵션 단기간 임대', district: '강남', neighborhood: '강남구', area_m2: 36.2, deposit: 80, monthly_rent: 45, maintenance_fee: 12, expat_tags: ['Full Option', 'Short-Term'], status: 'Available' },
+  // 서울 - 이태원 지역
+  { id: 'S3', title: '이태원 스톨라 · 외국인 전용 관리', district: '이태원', neighborhood: '영등포구', area_m2: 30.5, deposit: 90, monthly_rent: 42, maintenance_fee: 11, expat_tags: ['English'], status: 'Available' },
+  
+  // 경기 송도
+  { id: 'G1', title: '인천 송도 인터내셔널 시티 · 호캉스 가능', district: '송도', neighborhood: '남동구', area_m2: 72.0, deposit: 450, monthly_rent: 850, maintenance_fee: 60, expat_tags: ['English', 'Short-Term'], status: 'Available' },
+  
+  // 부산 해운대
+  { id: 'B1', title: '부산 해운대 · 해변 뷰 furnished apartment', district: '해운대', neighborhood: '영도구', area_m2: 40.3, deposit: 70, monthly_rent: 38, maintenance_fee: 9, expat_tags: ['English'], status: 'Available' },
+  
+  // 대구 서구 (현재 지역)
+  { id: 'D1', title: '대구 서구 반월당 · 단기간 임대 가능', district: '서구', neighborhood: '서구', area_m2: 50.8, deposit: 60, monthly_rent: 30, maintenance_fee: 7, expat_tags: ['Short-Term'], status: 'Available' },
+  { id: 'D2', title: '대구 달서구 · 영어 중개사 안내', district: '달서구', neighborhood: '달서구', area_m2: 55.0, deposit: 65, monthly_rent: 32, maintenance_fee: 8, expat_tags: ['English'], status: 'Available' },
+  
+  // 대전, 광주 등 추가 지역 (모의 데이터)
+  { id: 'T1', title: '대전 서구 · 호캉스 전용 숙소', district: '대전', neighborhood: '서구', area_m2: 45.0, deposit: 75, monthly_rent: 36, maintenance_fee: 9, expat_tags: ['Short-Term'], status: 'Available' },
+  { id: 'G2', title: '광주 서구 · 외국인 등록 대행 제공', district: '광주', neighborhood: '서구', area_m2: 48.0, deposit: 70, monthly_rent: 35, maintenance_fee: 9, expat_tags: ['ARC'], status: 'Available' },
+  { id: 'J1', title: '제주도 · 호캉스 전용 villa(풀옵션)', district: '제주', neighborhood: '서귀포시', area_m2: 90.0, deposit: 300, monthly_rent: 450, maintenance_fee: 50, expat_tags: ['English', 'Short-Term'], status: 'Available' }
+]
+
+export default KOREA_DATA
 // OneThree - 대한민국 전국 주요 도시 12 개 매물 데이터
 export const KOREA_DISTRICTS = [
   { key: 'all', kr: '전국', en: 'Nationwide', avgDeposit: 380, avgRent: 45 },
