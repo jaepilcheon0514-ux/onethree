@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
-import { MapPin, Compass } from 'lucide-react'
+import { Compass, MapPin } from 'lucide-react'
 
 const REGIONS = [
-  { id: 'all', name: '전국 전체', en: 'All' },
-  { id: 'capital', name: '서울·수도권', en: 'Seoul' },
+  { id: 'all', name: '전국 전체', en: 'All Korea' },
+  { id: 'capital', name: '서울·수도권', en: 'Seoul/Metro' },
   { id: 'chungcheong', name: '대전·충청', en: 'Daejeon' },
   { id: 'gyeongbuk', name: '대구·경북', en: 'Daegu' },
   { id: 'gyeongnam', name: '부산·경남', en: 'Busan' },
@@ -11,70 +11,152 @@ const REGIONS = [
   { id: 'jeju', name: '제주도', en: 'Jeju' }
 ]
 
-export default function KoreaMap({ listings = [], selectedRegion, onSelectRegion, onSelectListing, lang = 'KR' }) {
-  const [activePin, setActivePin] = useState(null)
+const REGION_SHAPES = [
+  { id: 'capital', label: '서울·수도권', lx: 34, ly: 23, d: 'M 25 13 L 43 13 L 47 26 L 36 31 L 24 27 L 22 19 Z' },
+  { id: 'gangwon', label: '강원', lx: 58, ly: 20, d: 'M 43 13 L 64 11 L 72 28 L 53 31 L 47 26 Z' },
+  { id: 'chungcheong', label: '대전·충청', lx: 37, ly: 41, d: 'M 24 27 L 36 31 L 53 31 L 51 47 L 33 49 L 25 41 Z' },
+  { id: 'gyeongbuk', label: '대구·경북', lx: 63, ly: 44, d: 'M 53 31 L 72 28 L 76 52 L 54 54 L 51 47 Z' },
+  { id: 'jeolla', label: '광주·호남', lx: 33, ly: 63, d: 'M 25 49 L 47 49 L 48 73 L 26 76 L 21 62 Z' },
+  { id: 'gyeongnam', label: '부산·경남', lx: 61, ly: 65, d: 'M 47 54 L 76 52 L 73 74 L 48 73 Z' },
+  { id: 'jeju', label: '제주', lx: 29, ly: 90, d: 'M 21 87 Q 30 84 37 88 Q 36 94 25 94 Q 19 92 21 87 Z' }
+]
 
-  const getCoords = (l) => {
-    if (l.location_coords?.lat && l.location_coords?.lng) {
-      const x = ((l.location_coords.lng - 126.0) / (129.8 - 126.0)) * 80 + 10
-      const y = (1 - (l.location_coords.lat - 33.2) / (38.5 - 33.2)) * 80 + 10
-      return { x: Math.max(12, Math.min(88, x)), y: Math.max(12, Math.min(88, y)) }
+const CITY_FALLBACK_XY = {
+  '서울': { x: 34, y: 21 },
+  '인천': { x: 25, y: 23 },
+  '경기': { x: 37, y: 28 },
+  '대전': { x: 40, y: 43 },
+  '대구': { x: 63, y: 49 },
+  '광주': { x: 32, y: 65 },
+  '부산': { x: 70, y: 67 },
+  '제주': { x: 29, y: 90 }
+}
+
+const PIN_OFFSETS = [
+  { dx: 0, dy: 0 },
+  { dx: 7, dy: -4.5 },
+  { dx: -7, dy: 4.5 },
+  { dx: 7, dy: 4.5 },
+  { dx: -7, dy: -4.5 }
+]
+
+export default function KoreaMap({ listings = [], selectedRegion = 'all', onSelectRegion, onSelectListing, lang = 'KR' }) {
+  const [hoveredId, setHoveredId] = useState(null)
+
+  const getPinPosition = (item, idx) => {
+    let base = null
+    if (item.location_coords?.lat && item.location_coords?.lng) {
+      const x = ((item.location_coords.lng - 125.7) / (129.7 - 125.7)) * 66 + 18
+      const y = (1 - (item.location_coords.lat - 33.1) / (38.3 - 33.1)) * 78 + 11
+      base = { x: Math.max(16, Math.min(82, x)), y: Math.max(13, Math.min(91, y)) }
+    } else {
+      const key = Object.keys(CITY_FALLBACK_XY).find((k) => (item.city || '').includes(k))
+      base = key ? { ...CITY_FALLBACK_XY[key] } : { x: 45, y: 45 }
     }
-    const c = l.city || ''
-    if (c.includes('서울') || c.includes('인천') || c.includes('경기')) return { x: 30 + Math.random() * 4, y: 24 + Math.random() * 4 }
-    if (c.includes('부산')) return { x: 76 + Math.random() * 3, y: 73 + Math.random() * 3 }
-    if (c.includes('대구')) return { x: 68 + Math.random() * 3, y: 52 + Math.random() * 3 }
-    if (c.includes('대전')) return { x: 44 + Math.random() * 3, y: 46 + Math.random() * 3 }
-    if (c.includes('광주')) return { x: 34 + Math.random() * 3, y: 68 + Math.random() * 3 }
-    if (c.includes('제주')) return { x: 28 + Math.random() * 3, y: 90 + Math.random() * 3 }
-    return { x: 50, y: 50 }
+    const offset = PIN_OFFSETS[idx % PIN_OFFSETS.length]
+    return {
+      x: Math.max(14, Math.min(84, base.x + offset.dx * 0.75)),
+      y: Math.max(12, Math.min(92, base.y + offset.dy * 0.75))
+    }
   }
 
   return (
-    <div className="bg-slate-900 rounded-2xl shadow-xl overflow-hidden border border-slate-800 flex flex-col h-full min-h-[480px] relative">
-      <div className="p-3 bg-slate-950/80 backdrop-blur border-b border-slate-800 flex items-center justify-between gap-2 z-10">
-        <div className="flex items-center gap-2 text-teal-400 font-bold text-sm">
-          <Compass size={18} />
-          <span>{lang === 'EN' ? 'Korea Map' : '대한민국 매물 지도'}</span>
-          <span className="text-xs bg-teal-950 text-teal-300 px-2 py-0.5 rounded-full border border-teal-800">{listings.length}개</span>
+    <div className="bg-slate-900 rounded-2xl border border-slate-800 shadow-xl h-full flex flex-col overflow-hidden text-white">
+      {/* 상단 권역 필터 헤더 */}
+      <div className="p-3 bg-slate-950/80 border-b border-slate-800 space-y-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-teal-400 font-extrabold text-sm">
+            <Compass size={17} />
+            <span>{lang === 'EN' ? 'South Korea Interactive Map' : '대한민국 매물 지도'}</span>
+            <span className="text-xs bg-teal-900/90 text-teal-200 px-2 py-0.5 rounded-full border border-teal-700">
+              {listings.length}개
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-400">핀 클릭 시 상세보기</span>
         </div>
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {REGIONS.map(r => (
-            <button key={r.id} onClick={() => onSelectRegion(r.id)} className={`px-2 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition border ${selectedRegion === r.id ? 'bg-teal-600 text-white border-teal-400' : 'bg-slate-800 text-slate-300 border-slate-700'}`}>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {REGIONS.map((r) => (
+            <button
+              key={r.id}
+              onClick={() => onSelectRegion(r.id)}
+              className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap transition border ${
+                selectedRegion === r.id
+                  ? 'bg-teal-600 text-white border-teal-400 shadow'
+                  : 'bg-slate-800/90 text-slate-300 border-slate-700 hover:bg-slate-700'
+              }`}
+            >
               {lang === 'EN' ? r.en : r.name}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="relative flex-1 bg-gradient-to-b from-slate-950 to-slate-900 overflow-hidden flex items-center justify-center p-4">
-        <svg viewBox="0 0 100 100" className="w-full h-full max-h-[500px] object-contain">
-          <g className="fill-slate-800/60 stroke-teal-500/30 stroke-[0.8]">
-            <path d="M 24 15 Q 38 12 45 22 Q 40 32 30 35 Q 22 30 24 15 Z" onClick={() => onSelectRegion('capital')} />
-            <path d="M 45 14 Q 72 16 68 32 Q 52 35 45 22 Z" onClick={() => onSelectRegion('capital')} />
-            <path d="M 30 35 Q 52 35 55 52 Q 35 55 28 45 Z" onClick={() => onSelectRegion('chungcheong')} />
-            <path d="M 55 35 Q 75 35 80 58 Q 62 62 55 52 Z" onClick={() => onSelectRegion('gyeongbuk')} />
-            <path d="M 55 58 Q 82 58 78 80 Q 55 82 50 68 Z" onClick={() => onSelectRegion('gyeongnam')} />
-            <path d="M 28 45 Q 50 52 50 68 Q 28 82 22 62 Z" onClick={() => onSelectRegion('jeolla')} />
-            <path d="M 22 88 Q 36 86 35 94 Q 22 96 22 88 Z" onClick={() => onSelectRegion('jeju')} />
-          </g>
+      {/* 중앙 대한민국 지도 & 매물 가격 핀 */}
+      <div className="relative flex-1 bg-[radial-gradient(circle_at_center,#132a33_0%,#090f16_100%)] flex items-center justify-center p-2 overflow-hidden">
+        <svg viewBox="0 0 100 100" className="w-full h-full max-h-[540px] select-none">
+          {REGION_SHAPES.map((reg) => {
+            const active = selectedRegion === reg.id
+            const clickable = reg.id !== 'gangwon'
+            return (
+              <g
+                key={reg.id}
+                onClick={() => clickable && onSelectRegion(active ? 'all' : reg.id)}
+                className={clickable ? 'cursor-pointer transition-opacity hover:opacity-95' : ''}
+              >
+                <path
+                  d={reg.d}
+                  fill={active ? '#0d9488' : '#13383b'}
+                  stroke={active ? '#5eead4' : '#2dd4bf'}
+                  strokeWidth={active ? '0.9' : '0.45'}
+                  strokeLinejoin="round"
+                />
+                <text
+                  x={reg.lx}
+                  y={reg.ly}
+                  textAnchor="middle"
+                  fill={active ? '#ffffff' : '#99f6e4'}
+                  fontSize="2.5"
+                  fontWeight="700"
+                  opacity="0.75"
+                  pointerEvents="none"
+                >
+                  {reg.label}
+                </text>
+              </g>
+            )
+          })}
         </svg>
 
-        {listings.map((l, idx) => {
-          const { x, y } = getCoords(l)
-          const isHovered = activePin === l.id
+        {/* 매물 가격 핀 */}
+        {listings.map((item, idx) => {
+          const pos = getPinPosition(item, idx)
+          const isHover = hoveredId === item.id
           return (
-            <div key={l.id || idx} style={{ left: `${x}%`, top: `${y}%` }} onMouseEnter={() => setActivePin(l.id)} onMouseLeave={() => setActivePin(null)} onClick={() => onSelectListing(l)} className="absolute -translate-x-1/2 -translate-y-1/2 z-20 cursor-pointer group">
-              <div className="absolute -inset-1 rounded-full bg-teal-400/30 animate-ping group-hover:bg-amber-400/50" />
-              <div className={`relative px-2 py-0.5 rounded-lg font-extrabold text-[11px] shadow flex items-center gap-1 border ${l.isUserCreated ? 'bg-amber-500 text-white border-amber-300' : 'bg-teal-800 text-white border-teal-400'}`}>
-                <MapPin size={11} className="text-teal-200 shrink-0" />
-                <span>{l.deposit}/{l.monthly_rent}만</span>
+            <div
+              key={item.id || idx}
+              style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+              onMouseEnter={() => setHoveredId(item.id)}
+              onMouseLeave={() => setHoveredId(null)}
+              onClick={() => onSelectListing(item)}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-transform ${isHover ? 'z-30 scale-110' : 'z-20'}`}
+            >
+              <div
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold shadow-lg flex items-center gap-1 border whitespace-nowrap ${
+                  item.isUserCreated
+                    ? 'bg-amber-500 text-slate-950 border-amber-200'
+                    : 'bg-teal-800/95 text-white border-teal-400 hover:bg-teal-600'
+                }`}
+              >
+                <MapPin size={10} />
+                <span>{item.deposit}/{item.monthly_rent}만</span>
               </div>
-              {isHovered && (
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-40 bg-slate-900 text-white p-2 rounded-xl border border-teal-500/50 shadow-2xl z-30 pointer-events-none">
-                  <p className="font-bold text-xs text-teal-300 truncate">{l.title}</p>
-                  <p className="text-[10px] text-slate-300">{l.neighborhood}</p>
-                  <p className="text-xs font-bold text-amber-400 mt-0.5">{l.deposit}만/{l.monthly_rent}만</p>
+
+              {isHover && (
+                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-44 bg-slate-950/95 text-white p-2.5 rounded-xl border border-teal-500 shadow-2xl pointer-events-none">
+                  <p className="font-bold text-xs text-teal-300 truncate">{item.title}</p>
+                  <p className="text-[11px] text-slate-300 truncate mt-0.5">{item.neighborhood || item.city}</p>
+                  <p className="text-xs font-extrabold text-amber-400 mt-1">{item.deposit} / {item.monthly_rent}만원</p>
                 </div>
               )}
             </div>
@@ -82,10 +164,13 @@ export default function KoreaMap({ listings = [], selectedRegion, onSelectRegion
         })}
       </div>
 
-      <div className="p-2 bg-slate-950/90 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-teal-600 inline-block" /> 검증 매물</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> 중개사 등록 매물</span>
-        <span className="text-slate-500">핀 클릭 시 상세보기</span>
+      {/* 하단 범례 */}
+      <div className="px-4 py-2 bg-slate-950 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="flex items-center gap-4">
+          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-teal-500 inline-block" /> 검증 매물</span>
+          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" /> 중개사 신규 등록</span>
+        </div>
+        <span>권역 클릭 시 목록 자동 필터</span>
       </div>
     </div>
   )

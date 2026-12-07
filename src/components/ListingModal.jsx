@@ -1,101 +1,190 @@
 import React, { useState } from 'react'
-import { X, Globe, Home, MapPin } from 'lucide-react'
+import { X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send } from 'lucide-react'
+
+const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80'
+const EXTRA_ROOMS = [
+  'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80',
+  'https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=900&q=80',
+  'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=900&q=80'
+]
+
+const TERMS = [
+  { kr: '보증금 (Deposit)', desc: '계약 종료 시 돌려받는 예치금 (Refundable security deposit)' },
+  { kr: '관리비 (Maintenance)', desc: '공용 전기·청소·인터넷 등 매월 고정 관리 비용' },
+  { kr: '전입신고 (ARC)', desc: '외국인등록증 체류지 변경 신고 및 보증금 보호 절차' }
+]
 
 export default function ListingModal({ listing, onClose }) {
-  const [currentImageIndex, setCurrentImageIndex] = useState(0)
+  const [imgIdx, setImgIdx] = useState(0)
   const [lang, setLang] = useState('KR')
-  const USD_RATE = 1380
+  const [contact, setContact] = useState('')
+  const [sent, setSent] = useState(false)
+
+  if (!listing) return null
+
+  const mainImg = listing.image_url || listing.images?.[0] || FALLBACK_IMG
+  const gallery = [mainImg, ...EXTRA_ROOMS.filter((u) => u !== mainImg)].slice(0, 4)
+  const tags = Array.isArray(listing.tags)
+    ? listing.tags
+    : String(listing.expat_tags || 'English-Speaking Agent, ARC 전입신고').split(',').map((s) => s.trim()).filter(Boolean)
+
+  const toUsd = (man) => Math.round((Number(man || 0) * 10000) / 1380)
+  const pyeong = (Number(listing.area_m2 || 23) / 3.3058).toFixed(1)
+  const avgRent = 50
+  const rent = Number(listing.monthly_rent || 0)
+
+  const handleInquire = (e) => {
+    e.preventDefault()
+    if (!contact.trim()) return
+    setSent(true)
+  }
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto" onClick={onClose}>
-      <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-8" onClick={(e) => e.stopPropagation()}>
-
-        {/* 이미지 섹션 */}
-        <div className="relative h-64 bg-slate-900">
-          <img src={`https://picsum.photos/seed/${listing?.id || currentImageIndex}/800/500`} alt="Interior" className="w-full h-full object-cover" onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800'; }} />
-          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4">
-            <div className="flex gap-2 overflow-x-auto pb-2">
-              {[...Array(5)].map((_, idx) => (
-                <button key={idx} onClick={() => setCurrentImageIndex(idx)} className={`flex-shrink-0 w-16 h-12 rounded border-2 transition overflow-hidden ${currentImageIndex === idx ? 'border-teal-400' : 'border-white/30'}`}><img src={`https://picsum.photos/seed/${listing?.id || idx}/100/100`} className="w-full h-full object-cover" onError={(e) => { e.target.src = `https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=100&idx=${idx}`; }} /></button>
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-5 overflow-y-auto" onClick={onClose}>
+      <div className="bg-white text-slate-800 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        {/* 상단 이미지 갤러리 */}
+        <div className="relative h-60 sm:h-72 bg-slate-900 shrink-0">
+          <img
+            src={gallery[imgIdx] || FALLBACK_IMG}
+            alt={listing.title}
+            className="w-full h-full object-cover"
+            onError={(e) => { e.target.src = FALLBACK_IMG }}
+          />
+          <button onClick={onClose} className="absolute top-3 right-3 bg-white/95 hover:bg-white text-slate-900 p-2 rounded-full shadow-lg">
+            <X size={18} />
+          </button>
+          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+            <div className="flex gap-2">
+              {gallery.map((src, i) => (
+                <button key={i} onClick={() => setImgIdx(i)} className={`w-14 h-10 rounded-lg overflow-hidden border-2 transition ${imgIdx === i ? 'border-teal-400 scale-105' : 'border-white/50 opacity-80'}`}>
+                  <img src={src} alt="" className="w-full h-full object-cover" onError={(e) => { e.target.src = FALLBACK_IMG }} />
+                </button>
+              ))}
+            </div>
+            <div className="flex bg-slate-900/80 p-0.5 rounded-lg text-xs font-bold text-white">
+              {['KR', 'EN'].map((l) => (
+                <button key={l} onClick={() => setLang(l)} className={`px-2.5 py-1 rounded ${lang === l ? 'bg-teal-600' : 'text-slate-300'}`}>{l}</button>
               ))}
             </div>
           </div>
         </div>
-        <button onClick={onClose} className="absolute top-3 right-3 bg-white/90 hover:bg-white text-slate-800 p-2 rounded-full shadow"><X size={18} /></button>
-      </div>
 
-      {/* 본문 섹션 */}
-      <div className="p-6 max-h-[calc(100vh-200px)] overflow-y-auto">
-
-        {/* 제목 및 위치 */}
-        <div className="flex items-center justify-between mb-4 pb-4 border-b">
-          <h2 className="text-xl font-bold text-teal-800 flex items-center gap-2"><Home size={22}/> {listing?.title || '매물'}</h2>
-          <p className="text-sm text-slate-500 mt-1 flex items-center gap-1"><MapPin size={14}/> {listing?.neighborhood} · {listing?.subway || '위치 정보 없음'}</p>
-        </div>
-
-        {/* 가격 */}
-        <div className="grid grid-cols-2 gap-4 mb-6">
-          <div className="bg-teal-50 p-3 rounded-lg border border-teal-200">
-            <p className="text-xs text-slate-600 mb-1">보증금 / 월세</p>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-teal-800">{listing?.deposit}</span>
-              <span className="text-lg text-slate-600">/{listing?.monthly_rent} 만원</span>
+        {/* 본문 스크롤 영역 */}
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-4">
+            <div>
+              <span className="inline-block text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full mb-1">
+                {listing.transaction_type || '월세'} · {listing.roomCount || listing.property_type || '원룸'} · {listing.area_m2 || 23}m² ({pyeong}평)
+              </span>
+              <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                <Home size={20} className="text-teal-700 shrink-0" /> {listing.title}
+              </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-1">~${Math.round((listing?.deposit * 10000) / USD_RATE)} · ~${Math.round((listing?.monthly_rent * 10000) / USD_RATE)}</p>
+            <p className="text-xs font-medium text-slate-500 flex items-center gap-1 bg-slate-100 px-3 py-1.5 rounded-lg">
+              <MapPin size={14} className="text-teal-700" /> {listing.neighborhood || listing.city} · {listing.subway || '역세권 도보 5분'}
+            </p>
           </div>
 
-          <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
-            <p className="text-xs text-slate-600 mb-1">관리비</p>
-            <span className="text-lg font-semibold text-slate-700">{listing?.maintenance_fee || '-'}</span>
-            <p className="text-xs text-slate-500 mt-0.5">~${Math.round((listing?.maintenance_fee || 0) * 10000 / USD_RATE)}</p>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+            {/* 좌측: 가격, 시세 비교, 소개 */}
+            <div className="md:col-span-7 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-teal-50/80 border border-teal-200 rounded-xl p-3.5">
+                  <p className="text-xs font-semibold text-teal-800">보증금 / 월세</p>
+                  <p className="text-2xl font-extrabold text-teal-900 mt-0.5">
+                    {listing.deposit}<span className="text-base font-bold text-slate-600"> / {rent}만원</span>
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">~${toUsd(listing.deposit)} / ~${toUsd(rent)} mo</p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                  <p className="text-xs font-semibold text-slate-600">월 관리비 (Maintenance)</p>
+                  <p className="text-2xl font-extrabold text-slate-800 mt-0.5">{listing.maintenance_fee || 0}<span className="text-base font-bold">만원</span></p>
+                  <p className="text-xs text-slate-500 mt-0.5">~${toUsd(listing.maintenance_fee)} · 수도/인터넷 포함</p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {tags.map((t, idx) => (
+                  <span key={idx} className="text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded-full">
+                    {t}
+                  </span>
+                ))}
+              </div>
+
+              <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-1.5">
+                <h3 className="text-xs font-bold text-slate-500 uppercase">{lang === 'KR' ? '매물 상세 소개' : 'Property Description'}</h3>
+                <p className="text-sm text-slate-700 leading-relaxed">
+                  {lang === 'EN'
+                    ? (listing.description_en || listing.description_kr || 'Clean, foreigner-friendly option with full appliances and ARC address registration support.')
+                    : (listing.description_kr || '채광이 좋고 역세권 접근성이 뛰어난 외국인 친화 매물입니다.')}
+                </p>
+              </div>
+
+              <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-2">
+                <div className="flex justify-between text-xs font-bold">
+                  <span className="text-slate-600">주변 평균 월세 비교 (지역 평균 {avgRent}만원)</span>
+                  <span className={rent <= avgRent ? 'text-teal-700' : 'text-amber-600'}>
+                    이 매물 {rent}만원 ({rent <= avgRent ? '평균 이하' : `+${rent - avgRent}만원`})
+                  </span>
+                </div>
+                <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-teal-600 rounded-full" style={{ width: `${Math.min(100, Math.round((rent / 100) * 100))}%` }} />
+                </div>
+              </div>
+            </div>
+
+            {/* 우측: 용어 해설 & 공인중개사 문의 */}
+            <div className="md:col-span-5 space-y-4">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+                <h3 className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                  <Globe size={14} className="text-teal-700" /> 한국 임대차 핵심 용어
+                </h3>
+                {TERMS.map((item) => (
+                  <div key={item.kr} className="text-xs bg-white p-2 rounded-lg border border-slate-100">
+                    <span className="font-bold text-teal-800">{item.kr}: </span>
+                    <span className="text-slate-600">{item.desc}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="bg-white border-2 border-teal-700/20 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-bold text-teal-700 flex items-center gap-1">
+                      <ShieldCheck size={14} /> 검증된 공인중개사
+                    </p>
+                    <p className="text-sm font-extrabold text-slate-900">{listing.agentName || '공인중개사 김원쓰리'}</p>
+                  </div>
+                  <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2 py-1 rounded-md border border-emerald-200">
+                    English-Speaking
+                  </span>
+                </div>
+
+                {sent ? (
+                  <div className="bg-teal-50 text-teal-900 p-3 rounded-lg text-xs font-bold flex items-center gap-2">
+                    <CheckCircle2 size={16} className="text-teal-600 shrink-0" />
+                    방문 예약 문의가 접수되었습니다. 담당 중개사가 곧 연락드립니다!
+                  </div>
+                ) : (
+                  <form onSubmit={handleInquire} className="space-y-2">
+                    <input
+                      type="text"
+                      required
+                      value={contact}
+                      onChange={(e) => setContact(e.target.value)}
+                      placeholder="WhatsApp / KakaoTalk ID 또는 이메일"
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
+                    />
+                    <button type="submit" className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition">
+                      <Send size={13} /> {lang === 'EN' ? 'Book Viewing / Contact Agent' : '방문 예약 및 중개사 문의'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
           </div>
         </div>
-
-        {/* 태그 */}
-        <div className="flex flex-wrap gap-1 mb-6">
-          {(listing?.tags || []).map((tag, idx) => (
-            <span key={idx} className="text-[10px] bg-teal-50 text-teal-700 px-2 py-0.5 rounded-full border border-teal-100">{Array.isArray(tag) ? tag.join(' ') : tag}</span>
-          ))}
-        </div>
-
-        {/* 소개 */}
-        <div className="mb-6">
-          <h3 className="text-sm font-semibold text-slate-700 mb-2">{lang === 'KR' ? '소개' : 'About'}</h3>
-          <p className="text-slate-800">{listing?.description_kr || listing?.title || '이름 없는 매물'}</p>
-        </div>
-
-        {/* 시세 비교 차트 */}
-        <div className="bg-slate-50 rounded-lg p-4 mb-6">
-          <h3 className="text-sm font-semibold text-slate-700 mb-2">{lang === 'KR' ? '주변 시세 비교 (월세)' : 'Neighborhood Price Comparison'}</h3>
-          <div className="flex items-end gap-6 h-12 border-b border-slate-300 pb-4">
-            <div className="flex flex-col items-center gap-1 w-1/3">
-              <div className="w-full bg-slate-300 rounded-t h-[60%] relative overflow-hidden"><div className="absolute inset-x-0 bottom-0 bg-blue-300/70 h-[60%]"></div></div>
-              <span className="text-xs text-slate-500">지역 평균<br/>50 만원</span>
-            </div>
-            <div className="flex flex-col items-center gap-1 w-1/3">
-              <div className="w-full bg-teal-600 rounded-t h-[70%] relative overflow-hidden"><div className="absolute inset-x-0 bottom-0 bg-teal-400/90 h-[70%]"></div></div>
-              <span className="text-sm font-bold text-teal-700">{listing?.monthly_rent} 만원</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 에이전트 정보 */}
-        <div className="grid grid-cols-2 gap-4">
-          <h3 className="font-semibold text-slate-800 mb-2 flex items-center gap-2"><Globe size={16}/> Real Estate Agent</h3>
-          <div className="bg-blue-50 p-3 rounded border border-transparent text-slate-800">
-            <p className="text-xs text-slate-600 mb-1">공인중개사</p>
-            <div className="flex items-center justify-between">
-              <span className="font-medium">{listing?.agentName || '김중개사'}</span>
-              {listing?.hasEnglish ? (
-                <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-100">English-Speaking</span>
-              ) : (
-                <span className="text-xs font-semibold text-slate-600">한국어 전문</span>
-              )}
-            </div>
-          </div>
-        </div>
-
       </div>
     </div>
-  );
+  )
 }
