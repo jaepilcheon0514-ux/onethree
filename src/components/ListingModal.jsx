@@ -1,12 +1,8 @@
 import React, { useState, useEffect } from 'react'
-import { X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send } from 'lucide-react'
+import { X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send, ChevronLeft, ChevronRight } from 'lucide-react'
+import { parseListingImages } from '../lib/supabase'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80'
-const EXTRA_ROOMS = [
-  'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=900&q=80'
-]
 
 const TERMS = [
   { kr: '보증금 (Deposit)', desc: '계약 종료 시 돌려받는 예치금 (Refundable security deposit)' },
@@ -35,8 +31,11 @@ export default function ListingModal({ listing, onClose }) {
 
   if (!listing) return null
 
-  const mainImg = listing.image_url || listing.images?.[0] || FALLBACK_IMG
-  const gallery = [mainImg, ...EXTRA_ROOMS.filter((u) => u !== mainImg)].slice(0, 4)
+  const parsedFromField = parseListingImages(listing.image_url)
+  const rawGallery = Array.isArray(listing.images) && listing.images.length > 0 ? listing.images : parsedFromField
+  const gallery = rawGallery.length > 0 ? rawGallery : [FALLBACK_IMG]
+  const safeIdx = imgIdx >= gallery.length ? 0 : imgIdx
+
   const tags = Array.isArray(listing.tags)
     ? listing.tags
     : String(listing.expat_tags || 'English-Speaking Agent, ARC 전입신고').split(',').map((s) => s.trim()).filter(Boolean)
@@ -55,25 +54,50 @@ export default function ListingModal({ listing, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-5 overflow-y-auto" onClick={onClose}>
       <div className="bg-white text-slate-800 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <div className="relative h-60 sm:h-72 bg-slate-900 shrink-0">
+        <div className="relative h-64 sm:h-80 bg-slate-900 shrink-0 select-none">
           <img
-            src={gallery[imgIdx] || FALLBACK_IMG}
+            src={gallery[safeIdx] || FALLBACK_IMG}
             alt={listing.title}
             className="w-full h-full object-cover"
             onError={(e) => { e.target.src = FALLBACK_IMG }}
           />
+
+          {gallery.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setImgIdx((safeIdx - 1 + gallery.length) % gallery.length)}
+                className="absolute left-3 top-1/2 -translate-y-1/2 bg-black/60 hover:bg-black/80 text-white p-2 rounded-full"
+              >
+                <ChevronLeft size={20} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setImgIdx((safeIdx + 1) % gallery.length)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 bg-black/60 hover:bg-black/80 text-white p-2 rounded-full"
+              >
+                <ChevronRight size={20} />
+              </button>
+            </>
+          )}
+
+          <div className="absolute top-3 left-3 bg-black/65 text-white text-xs font-bold px-2.5 py-1 rounded-full">
+            {safeIdx + 1} / {gallery.length}
+          </div>
+
           <button onClick={onClose} className="absolute top-3 right-3 bg-white/95 hover:bg-white text-slate-900 p-2 rounded-full shadow-lg">
             <X size={18} />
           </button>
+
           <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-            <div className="flex gap-2">
-              {gallery.map((src, i) => (
-                <button key={i} onClick={() => setImgIdx(i)} className={`w-14 h-10 rounded-lg overflow-hidden border-2 transition ${imgIdx === i ? 'border-teal-400 scale-105' : 'border-white/50 opacity-80'}`}>
+            <div className="flex gap-2 overflow-x-auto">
+              {gallery.length > 1 && gallery.map((src, i) => (
+                <button key={i} onClick={() => setImgIdx(i)} className={`w-14 h-10 shrink-0 rounded-lg overflow-hidden border-2 transition ${safeIdx === i ? 'border-teal-400 scale-105' : 'border-white/50 opacity-80'}`}>
                   <img src={src} alt="" className="w-full h-full object-cover" onError={(e) => { e.target.src = FALLBACK_IMG }} />
                 </button>
               ))}
             </div>
-            <div className="flex bg-slate-900/80 p-0.5 rounded-lg text-xs font-bold text-white">
+            <div className="flex bg-slate-900/80 p-0.5 rounded-lg text-xs font-bold text-white shrink-0">
               {['KR', 'EN'].map((l) => (
                 <button key={l} onClick={() => setLang(l)} className={`px-2.5 py-1 rounded ${lang === l ? 'bg-teal-600' : 'text-slate-300'}`}>{l}</button>
               ))}

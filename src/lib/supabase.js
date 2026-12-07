@@ -5,7 +5,23 @@ const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_n
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
 
+export function parseListingImages(raw) {
+  if (!raw) return []
+  if (Array.isArray(raw)) return raw.filter(Boolean)
+  const str = String(raw).trim()
+  if (str.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(str)
+      if (Array.isArray(parsed)) return parsed.filter(Boolean)
+    } catch {
+      return [str]
+    }
+  }
+  return [str]
+}
+
 export function mapDbRowToListing(row) {
+  const images = parseListingImages(row.image_url)
   return {
     id: row.id,
     title: row.title,
@@ -24,7 +40,8 @@ export function mapDbRowToListing(row) {
     tags: Array.isArray(row.tags) ? row.tags : [],
     description_kr: row.description_kr || '',
     description_en: row.description_en || '',
-    image_url: row.image_url || '',
+    image_url: images[0] || '',
+    images,
     agentId: row.agent_id || '',
     agentName: row.agent_name || '공인중개사 김원쓰리',
     isUserCreated: true

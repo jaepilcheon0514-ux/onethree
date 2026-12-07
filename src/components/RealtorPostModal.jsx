@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
-import { X, Upload, Sparkles, Building2, Check, Search, Loader2 } from 'lucide-react'
+import { X, Upload, Sparkles, Building2, Check, Search, Loader2, ImagePlus, Trash2 } from 'lucide-react'
 import { uploadListingImage, createCloudListing } from '../lib/supabase'
 
 const PRESET_IMAGES = [
-  { label: '원룸', url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=700&auto=format&fit=crop' },
-  { label: '오피스텔', url: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=700&auto=format&fit=crop' },
-  { label: '모던룸', url: 'https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=700&auto=format&fit=crop' },
-  { label: '투룸', url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=700&auto=format&fit=crop' }
+  'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&auto=format&fit=crop',
+  'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=800&auto=format&fit=crop',
+  'https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=800&auto=format&fit=crop',
+  'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&auto=format&fit=crop'
 ]
 
 const CITY_COORDS = {
@@ -18,15 +18,35 @@ const CITY_COORDS = {
 
 const TAG_OPTIONS = ['English-Speaking Agent', 'ARC 전입신고', 'Full Option', 'Short-Term', '무보증/단기']
 
+function compressImageFallback(file, maxWidth = 1000) {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const img = new Image()
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(img.width * scale)
+        canvas.height = Math.round(img.height * scale)
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.8))
+      }
+      img.onerror = () => resolve(ev.target.result)
+      img.src = ev.target.result
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
 export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentInfo }) {
   const [f, setF] = useState({
     title: '', city: '서울', neighborhood: '마포구 연남동', subway: '홍대입구역 도보 4분',
     transType: '월세', roomType: '원룸', deposit: '1000', rent: '65', fee: '10',
     areaM2: '23.5', tags: ['English-Speaking Agent', 'ARC 전입신고'],
-    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.', descEn: '',
-    imageUrl: PRESET_IMAGES[0].url
+    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.', descEn: ''
   })
-  const [imageFile, setImageFile] = useState(null)
+  const [photos, setPhotos] = useState([])
   const [engAddr, setEngAddr] = useState('')
   const [addrLoading, setAddrLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -60,24 +80,68 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
     setF({ ...f, tags: f.tags.includes(t) ? f.tags.filter((x) => x !== t) : [...f.tags, t] })
   }
 
-  const handleFile = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setImageFile(file)
-    const reader = new FileReader()
-    reader.onload = (ev) => setF((prev) => ({ ...prev, imageUrl: ev.target.result }))
-    reader.readAsDataURL(file)
+  const handleFiles = (e) => {
+    const selectedFiles = Array.from(e.target.files || [])
+    if (selectedFiles.length === 0) return
+
+    const added = selectedFiles.map((file, idx) => ({
+      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      url: URL.createObjectURL(file),
+      file,
+      isSample: false
+    }))
+
+    setPhotos((prev) => {
+      const onlyReal = prev.filter((p) => !p.isSample)
+      return [...onlyReal, ...added].slice(0, 8)
+    })
+    e.target.value = ''
+  }
+
+  const handleFillSamples = () => {
+    setPhotos(
+      PRESET_IMAGES.map((url, idx) => ({
+        id: `sample-${idx}`,
+        url,
+        file: null,
+        isSample: true
+      }))
+    )
+  }
+
+  const removePhoto = (id) => {
+    setPhotos((prev) => prev.filter((p) => p.id !== id))
+  }
+
+  const setAsCover = (idx) => {
+    if (idx === 0) return
+    setPhotos((prev) => {
+      const copy = [...prev]
+      const [picked] = copy.splice(idx, 1)
+      return [picked, ...copy]
+    })
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (photos.length === 0) {
+      alert('최소 1장 이상의 방 사진을 업로드하거나 우측의 [샘플 사진 채우기]를 눌러주세요.')
+      return
+    }
+
     setSubmitting(true)
     try {
-      let finalImageUrl = f.imageUrl
-      if (imageFile) {
-        const uploadedUrl = await uploadListingImage(imageFile)
-        if (uploadedUrl) finalImageUrl = uploadedUrl
-      }
+      const uploadedUrls = await Promise.all(
+        photos.map(async (item) => {
+          if (!item.file) return item.url
+          const publicUrl = await uploadListingImage(item.file)
+          if (publicUrl) return publicUrl
+          return await compressImageFallback(item.file)
+        })
+      )
+
+      const validUrls = uploadedUrls.filter(Boolean)
+      const storedImageField = validUrls.length === 1 ? validUrls[0] : JSON.stringify(validUrls)
 
       const coords = CITY_COORDS[f.city] || { lat: 37.5665, lng: 126.9780 }
       const propMap = { '원룸': 'Studio', '투룸': 'Apartment', '오피스텔': 'Officetel', '아파트': 'Apartment' }
@@ -101,13 +165,13 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
         tags: f.tags,
         description_kr: f.descKr,
         description_en: autoEn,
-        image_url: finalImageUrl,
+        image_url: storedImageField,
         agent_id: agentInfo?.id || 'realtor_one',
         agent_name: agentInfo?.name || `공인중개사 (${agentInfo?.id || 'OneThree'})`
       })
 
       if (onAddListing) onAddListing(created)
-      setImageFile(null)
+      setPhotos([])
       onClose()
     } catch (err) {
       alert(`매물 등록 중 오류가 발생했습니다: ${err.message}`)
@@ -191,19 +255,55 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
             </div>
           </div>
 
-          <div>
-            <label className="font-bold text-slate-700 block mb-1">방 사진 (샘플 선택 또는 PC 사진 Supabase 업로드)</label>
-            <div className="grid grid-cols-5 gap-2">
-              {PRESET_IMAGES.map((img, i) => (
-                <button type="button" key={i} onClick={() => { setImageFile(null); setF({ ...f, imageUrl: img.url }) }} className={`relative h-14 rounded-lg overflow-hidden border-2 ${f.imageUrl === img.url && !imageFile ? 'border-teal-600 ring-2 ring-teal-200' : 'border-transparent opacity-75'}`}>
-                  <img src={img.url} alt={img.label} className="w-full h-full object-cover" />
-                </button>
-              ))}
-              <label className="h-14 rounded-lg border-2 border-dashed border-slate-300 hover:border-teal-600 flex flex-col items-center justify-center cursor-pointer text-slate-500 hover:text-teal-700">
-                <Upload size={15} />
-                <span className="text-[10px] font-bold mt-0.5">{imageFile ? '선택됨' : '사진 업로드'}</span>
-                <input type="file" accept="image/*" onChange={handleFile} className="hidden" />
+          {/* 다중 사진 업로드 & 개별 관리 영역 */}
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="font-bold text-slate-700">
+                방 사진 업로드 ({photos.length}/8장) · <span className="text-slate-500 font-normal">클릭 시 대표사진 지정</span>
               </label>
+              <div className="flex items-center gap-1.5">
+                {photos.length > 0 && (
+                  <button type="button" onClick={() => setPhotos([])} className="text-[11px] text-rose-600 hover:underline font-semibold">
+                    전체 비우기
+                  </button>
+                )}
+                <button type="button" onClick={handleFillSamples} className="text-[11px] bg-white hover:bg-slate-100 text-slate-700 px-2 py-1 rounded border font-semibold">
+                  샘플 사진 채우기
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              <label className="h-20 rounded-lg border-2 border-dashed border-teal-500/60 bg-white hover:bg-teal-50/50 flex flex-col items-center justify-center cursor-pointer text-teal-800 transition">
+                <ImagePlus size={18} />
+                <span className="text-[11px] font-bold mt-1">사진 추가</span>
+                <span className="text-[9px] text-slate-400">여러 장 선택 가능</span>
+                <input type="file" accept="image/*" multiple onChange={handleFiles} className="hidden" />
+              </label>
+
+              {photos.map((p, idx) => (
+                <div
+                  key={p.id}
+                  onClick={() => setAsCover(idx)}
+                  title="클릭하여 대표사진으로 설정"
+                  className={`relative h-20 rounded-lg overflow-hidden border-2 cursor-pointer group ${idx === 0 ? 'border-teal-600 ring-2 ring-teal-200' : 'border-slate-200'}`}
+                >
+                  <img src={p.url} alt="" className="w-full h-full object-cover" />
+                  {idx === 0 && (
+                    <span className="absolute top-1 left-1 bg-teal-700 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
+                      대표
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); removePhoto(p.id) }}
+                    className="absolute top-1 right-1 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full transition"
+                    title="사진 삭제"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -231,7 +331,7 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
 
           <button type="submit" disabled={submitting} className="w-full py-3 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-bold rounded-lg shadow-md transition text-sm flex items-center justify-center gap-2">
             {submitting && <Loader2 size={16} className="animate-spin" />}
-            {submitting ? '클라우드 DB에 저장 중...' : 'Supabase 클라우드 등록 완료 (전 기기 실시간 공유)'}
+            {submitting ? `사진 ${photos.length}장 업로드 및 저장 중...` : `클라우드 등록 완료 (${photos.length}장)`}
           </button>
         </form>
       </div>
