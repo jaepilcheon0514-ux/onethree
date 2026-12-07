@@ -1,5 +1,5 @@
-import React from 'react'
-import { Search, Heart, RotateCcw, ArrowUpDown, Clock, Scale } from 'lucide-react'
+import React, { useState } from 'react'
+import { Search, Heart, RotateCcw, ArrowUpDown, Clock, Scale, X } from 'lucide-react'
 
 const CITIES = ['전체', '서울', '인천', '경기', '부산', '대구', '대전', '광주', '제주']
 const TRANS_TYPES = ['전체', '월세', '전세', '단기임대']
@@ -10,6 +10,10 @@ const EXPAT_CHIPS = [
   { id: 'Full Option', label: '풀옵션' },
   { id: 'Short-Term', label: '단기임대' }
 ]
+
+const SORT_OPTIONS = ['newest', 'rentAsc', 'depositAsc', 'areaDesc']
+const SORT_LABELS_KR = { newest: '추천순', rentAsc: '월세 낮은순', depositAsc: '보증금 낮은순', areaDesc: '면적 넓은순' }
+const SORT_LABELS_EN = { newest: 'Recommended', rentAsc: 'Lowest Rent', depositAsc: 'Lowest Deposit', areaDesc: 'Largest Area' }
 
 export default function FilterBar({
   filters,
@@ -27,9 +31,18 @@ export default function FilterBar({
   onReset,
   lang
 }) {
+  const [activeChips, setActiveChips] = useState([])
+
   const toggleChip = (id) => {
-    const exists = filters.expatTags.includes(id)
-    const next = exists ? filters.expatTags.filter((t) => t !== id) : [...filters.expatTags, id]
+    const exists = activeChips.includes(id)
+    const next = exists ? activeChips.filter((t) => t !== id) : [...activeChips, id]
+    setActiveChips(next)
+    setFilters({ ...filters, expatTags: next })
+  }
+
+  const removeChip = (id) => {
+    const next = activeChips.filter((t) => t !== id)
+    setActiveChips(next)
     setFilters({ ...filters, expatTags: next })
   }
 
@@ -98,27 +111,29 @@ export default function FilterBar({
               onChange={(e) => setSortBy(e.target.value)}
               className="bg-transparent font-bold text-slate-700 outline-none"
             >
-              <option value="newest">최신등록순</option>
-              <option value="rentAsc">월세 낮은순</option>
-              <option value="depositAsc">보증금 낮은순</option>
-              <option value="areaDesc">면적 넓은순</option>
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {lang === 'EN' ? SORT_LABELS_EN[opt] : SORT_LABELS_KR[opt]}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
         <div className="flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
             {EXPAT_CHIPS.map((chip) => {
-              const active = filters.expatTags.includes(chip.id)
+              const active = activeChips.includes(chip.id)
               return (
                 <button
                   key={chip.id}
                   onClick={() => toggleChip(chip.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                  className={`px-2 py-1 rounded-full text-[10px] font-bold border transition flex items-center gap-1 ${
                     active ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   {chip.label}
+                  {active && <X size={9} className="text-white" />}
                 </button>
               )
             })}
@@ -128,36 +143,45 @@ export default function FilterBar({
             {compareCount > 0 && (
               <button
                 onClick={onOpenCompare}
-                className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-400 hover:bg-amber-500 text-slate-950 flex items-center gap-1 shadow-sm"
+                className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-400 hover:bg-amber-500 text-slate-950 flex items-center gap-1 shadow-sm"
               >
-                <Scale size={12} /> 방 비교하기 ({compareCount}/3)
+                <Scale size={11} /> 방 비교하기 ({compareCount}/3)
               </button>
             )}
 
             <button
               onClick={() => { setRecentOnly(!recentOnly); if (!recentOnly) setWishlistOnly(false) }}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1 transition ${
+              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border flex items-center gap-1 transition ${
                 recentOnly ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
             >
-              <Clock size={12} /> 최근 본 방 ({recentCount})
+              <Clock size={11} /> 최근 본 방 ({recentCount})
             </button>
 
             <button
               onClick={() => { setWishlistOnly(!wishlistOnly); if (!wishlistOnly) setRecentOnly(false) }}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1 transition ${
+              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border flex items-center gap-1 transition ${
                 wishlistOnly ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
             >
-              <Heart size={12} className={wishlistOnly ? 'fill-white' : 'text-rose-500'} /> 찜한 방 ({wishlistCount})
+              <Heart size={11} className={wishlistOnly ? 'fill-white' : 'text-rose-500'} /> 찜한 방 ({wishlistCount})
             </button>
 
             <button
               onClick={onReset}
-              className="px-2 py-1 rounded-full text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1"
+              className="px-2 py-1 rounded-full text-[10px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1"
             >
-              <RotateCcw size={12} /> 초기화
+              <RotateCcw size={11} /> 초기화
             </button>
+
+            {activeChips.length > 0 && (
+              <button
+                onClick={() => setActiveChips([])}
+                className="px-2 py-1 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-300 hover:bg-slate-200 flex items-center gap-1"
+              >
+                <X size={9} /> 선택 제거
+              </button>
+            )}
           </div>
         </div>
       </div>
