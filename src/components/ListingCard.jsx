@@ -14,6 +14,7 @@ export default function ListingCard({ listing, onSelect, isWishlisted, onToggleW
     ? listing.images
     : parseListingImages(listing.image_url)
   const coverUrl = photos[0] || FALLBACK_IMG
+  const isContracted = listing.status === 'contracted'
 
   return (
     <div className="bg-white rounded-xl border hover:shadow-md transition overflow-hidden flex flex-col relative group">
@@ -21,9 +22,16 @@ export default function ListingCard({ listing, onSelect, isWishlisted, onToggleW
         <img
           src={coverUrl}
           alt={listing.title}
-          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+          className={`w-full h-full object-cover group-hover:scale-105 transition duration-300 ${isContracted ? 'grayscale opacity-70' : ''}`}
           onError={(e) => { e.target.src = FALLBACK_IMG }}
         />
+        {isContracted && (
+          <div className="absolute inset-0 bg-slate-900/45 flex items-center justify-center">
+            <span className="bg-slate-900 text-white text-xs font-extrabold px-3 py-1.5 rounded-full border border-white/30 shadow">
+              거래완료 (Contracted)
+            </span>
+          </div>
+        )}
         <div className="absolute top-2 left-2 bg-slate-900/80 text-white px-2 py-0.5 rounded text-[11px] font-semibold backdrop-blur">
           {listing.neighborhood || listing.city}
         </div>

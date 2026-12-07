@@ -42,8 +42,10 @@ export function mapDbRowToListing(row) {
     description_en: row.description_en || '',
     image_url: images[0] || '',
     images,
+    status: row.status || 'active',
     agentId: row.agent_id || '',
     agentName: row.agent_name || '공인중개사 김원쓰리',
+    createdAt: row.created_at || '',
     isUserCreated: true
   }
 }
@@ -77,9 +79,46 @@ export async function uploadListingImage(file) {
 export async function createCloudListing(payload) {
   const { data, error } = await supabase
     .from('listings')
-    .insert([payload])
+    .insert([{ ...payload, status: 'active' }])
     .select()
     .single()
   if (error) throw error
   return mapDbRowToListing(data)
+}
+
+export async function updateCloudListingStatus(id, status) {
+  const { error } = await supabase.from('listings').update({ status }).eq('id', id)
+  if (error) throw error
+}
+
+export async function deleteCloudListing(id) {
+  const { error } = await supabase.from('listings').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function createCloudInquiry(payload) {
+  const { data, error } = await supabase
+    .from('inquiries')
+    .insert([{ ...payload, status: 'pending' }])
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function fetchCloudInquiries() {
+  const { data, error } = await supabase
+    .from('inquiries')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) {
+    console.warn('Inquiries fetch warning:', error.message)
+    return []
+  }
+  return data || []
+}
+
+export async function updateCloudInquiryStatus(id, status) {
+  const { error } = await supabase.from('inquiries').update({ status }).eq('id', id)
+  if (error) throw error
 }

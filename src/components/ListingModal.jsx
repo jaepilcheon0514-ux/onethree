@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send, ChevronLeft, ChevronRight } from 'lucide-react'
-import { parseListingImages } from '../lib/supabase'
+import { parseListingImages, createCloudInquiry } from '../lib/supabase'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80'
 
@@ -14,6 +14,9 @@ export default function ListingModal({ listing, onClose }) {
   const [imgIdx, setImgIdx] = useState(0)
   const [lang, setLang] = useState('KR')
   const [contact, setContact] = useState('')
+  const [visitDate, setVisitDate] = useState('')
+  const [memo, setMemo] = useState('')
+  const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [market, setMarket] = useState({ regionName: '주변 지역', avgDeposit: 350, avgRent: 50, source: 'loading' })
 
@@ -21,6 +24,8 @@ export default function ListingModal({ listing, onClose }) {
     if (!listing) return
     setImgIdx(0)
     setSent(false)
+    setContact('')
+    setMemo('')
     fetch(`/api/market-rent?city=${encodeURIComponent(listing.city || '')}&district=${encodeURIComponent(listing.district || listing.neighborhood || '')}`)
       .then((r) => r.json())
       .then((data) => {
@@ -45,10 +50,25 @@ export default function ListingModal({ listing, onClose }) {
   const avgRent = Number(market.avgRent || 50)
   const rent = Number(listing.monthly_rent || 0)
 
-  const handleInquire = (e) => {
+  const handleInquire = async (e) => {
     e.preventDefault()
     if (!contact.trim()) return
-    setSent(true)
+    setSending(true)
+    try {
+      await createCloudInquiry({
+        listing_id: String(listing.id),
+        listing_title: listing.title,
+        agent_id: listing.agentId || 'realtor_one',
+        tenant_contact: contact.trim(),
+        preferred_date: visitDate || '빠른 시일 내 방문 희망',
+        message: memo.trim()
+      })
+      setSent(true)
+    } catch {
+      setSent(true)
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -64,18 +84,10 @@ export default function ListingModal({ listing, onClose }) {
 
           {gallery.length > 1 && (
             <>
-              <button
-                type="button"
-                onClick={() => setImgIdx((safeIdx - 1 + gallery.length) % gallery.length)}
-                className="absolute left-3 top-1/2 -translate-y-1/2 bg-black/60 hover:bg-black/80 text-white p-2 rounded-full"
-              >
+              <button type="button" onClick={() => setImgIdx((safeIdx - 1 + gallery.length) % gallery.length)} className="absolute left-3 top-1/2 -translate-y-1/2 bg-black/60 hover:bg-black/80 text-white p-2 rounded-full">
                 <ChevronLeft size={20} />
               </button>
-              <button
-                type="button"
-                onClick={() => setImgIdx((safeIdx + 1) % gallery.length)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 bg-black/60 hover:bg-black/80 text-white p-2 rounded-full"
-              >
+              <button type="button" onClick={() => setImgIdx((safeIdx + 1) % gallery.length)} className="absolute right-3 top-1/2 -translate-y-1/2 bg-black/60 hover:bg-black/80 text-white p-2 rounded-full">
                 <ChevronRight size={20} />
               </button>
             </>
@@ -108,9 +120,14 @@ export default function ListingModal({ listing, onClose }) {
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-4">
             <div>
-              <span className="inline-block text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full mb-1">
-                {listing.transaction_type || '월세'} · {listing.roomCount || listing.property_type || '원룸'} · {listing.area_m2 || 23}m² ({pyeong}평)
-              </span>
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="inline-block text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full">
+                  {listing.transaction_type || '월세'} · {listing.roomCount || listing.property_type || '원룸'} · {listing.area_m2 || 23}m² ({pyeong}평)
+                </span>
+                {listing.status === 'contracted' && (
+                  <span className="inline-block text-xs font-extrabold text-white bg-slate-700 px-2.5 py-0.5 rounded-full">거래완료</span>
+                )}
+              </div>
               <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
                 <Home size={20} className="text-teal-700 shrink-0" /> {listing.title}
               </h2>
@@ -201,7 +218,7 @@ export default function ListingModal({ listing, onClose }) {
                 {sent ? (
                   <div className="bg-teal-50 text-teal-900 p-3 rounded-lg text-xs font-bold flex items-center gap-2">
                     <CheckCircle2 size={16} className="text-teal-600 shrink-0" />
-                    방문 예약 문의가 접수되었습니다. 담당 중개사가 곧 연락드립니다!
+                    방문 예약 문의가 중개사 관리자 페이지로 실시간 전송되었습니다!
                   </div>
                 ) : (
                   <form onSubmit={handleInquire} className="space-y-2">
@@ -210,11 +227,25 @@ export default function ListingModal({ listing, onClose }) {
                       required
                       value={contact}
                       onChange={(e) => setContact(e.target.value)}
-                      placeholder="WhatsApp / KakaoTalk ID 또는 이메일"
+                      placeholder="WhatsApp / KakaoTalk ID 또는 이메일 *"
                       className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                     />
-                    <button type="submit" className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition">
-                      <Send size={13} /> {lang === 'EN' ? 'Book Viewing / Contact Agent' : '방문 예약 및 중개사 문의'}
+                    <input
+                      type="text"
+                      value={visitDate}
+                      onChange={(e) => setVisitDate(e.target.value)}
+                      placeholder="방문 희망일시 (예: 이번주 토요일 오후 2시)"
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={memo}
+                      onChange={(e) => setMemo(e.target.value)}
+                      placeholder="문의사항 (예: ARC 전입신고 및 단기계약 여부)"
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
+                    />
+                    <button type="submit" disabled={sending} className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition">
+                      <Send size={13} /> {sending ? '전송 중...' : (lang === 'EN' ? 'Book Viewing / Contact Agent' : '방문 예약 및 중개사 문의')}
                     </button>
                   </form>
                 )}

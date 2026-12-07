@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Home, PlusCircle, LogOut, Map, List, ShieldCheck, Cloud } from 'lucide-react'
+import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft } from 'lucide-react'
 import { KOREA_LISTINGS } from './data/koreaListings'
 import { fetchCloudListings } from './lib/supabase'
 import KoreaMap from './components/KoreaMap'
 import FilterBar from './components/FilterBar'
-import RealtorAuthModal from './components/RealtorAuthModal'
-import RealtorPostModal from './components/RealtorPostModal'
+import RealtorPortal from './components/RealtorPortal'
 import ListingModal from './components/ListingModal'
 import ListingCard from './components/ListingCard'
 
@@ -36,6 +35,7 @@ const BASE_LISTINGS = KOREA_LISTINGS.map((item) => ({
 }))
 
 export default function App() {
+  const [page, setPage] = useState('tenant') // 'tenant' | 'realtor'
   const [lang, setLang] = useState('KR')
   const [agent, setAgent] = useState(() => JSON.parse(localStorage.getItem(AGENT_KEY) || 'null'))
   const [cloudListings, setCloudListings] = useState([])
@@ -45,8 +45,6 @@ export default function App() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [selectedRegion, setSelectedRegion] = useState('all')
   const [selectedListing, setSelectedListing] = useState(null)
-  const [authOpen, setAuthOpen] = useState(false)
-  const [postOpen, setPostOpen] = useState(false)
   const [mobileView, setMobileView] = useState('list')
 
   const loadCloudData = async () => {
@@ -136,19 +134,11 @@ export default function App() {
     localStorage.removeItem(AGENT_KEY)
   }
 
-  const handleAddListing = (newListing) => {
-    if (newListing) {
-      setCloudListings((prev) => [newListing, ...prev.filter((x) => x.id !== newListing.id)])
-    } else {
-      loadCloudData()
-    }
-  }
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden">
       <header className="bg-teal-900 text-white px-4 py-3 shadow-md z-40">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 cursor-pointer" onClick={handleReset}>
+          <div className="flex items-center gap-2 cursor-pointer" onClick={() => { setPage('tenant'); handleReset() }}>
             <Home className="text-teal-300" size={24} />
             <span className="text-lg font-extrabold tracking-tight">OneThree</span>
             <span className={`hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-semibold ${cloudConnected ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40' : 'bg-teal-800 text-teal-200'}`}>
@@ -157,101 +147,112 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="flex bg-teal-950/60 p-0.5 rounded-lg text-xs font-bold border border-teal-700">
-              {['KR', 'EN'].map((l) => (
-                <button key={l} onClick={() => setLang(l)} className={`px-2.5 py-1 rounded ${lang === l ? 'bg-teal-500 text-white' : 'text-teal-200'}`}>
-                  {l}
-                </button>
-              ))}
-            </div>
-
-            {agent ? (
-              <div className="flex items-center gap-1.5">
-                <span className="hidden md:inline-flex items-center gap-1 text-xs bg-teal-800 px-2.5 py-1.5 rounded-lg text-teal-100">
-                  <ShieldCheck size={14} className="text-amber-400" /> {agent.id || '공인중개사'}
-                </span>
-                <button onClick={() => setPostOpen(true)} className="flex items-center gap-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-lg shadow transition">
-                  <PlusCircle size={15} /> {lang === 'EN' ? 'Post Listing' : '+ 매물 올리기'}
-                </button>
-                <button onClick={handleLogout} title="로그아웃" className="p-2 bg-teal-800 hover:bg-teal-700 rounded-lg text-teal-200">
-                  <LogOut size={15} />
-                </button>
+            {page === 'tenant' && (
+              <div className="flex bg-teal-950/60 p-0.5 rounded-lg text-xs font-bold border border-teal-700">
+                {['KR', 'EN'].map((l) => (
+                  <button key={l} onClick={() => setLang(l)} className={`px-2.5 py-1 rounded ${lang === l ? 'bg-teal-500 text-white' : 'text-teal-200'}`}>
+                    {l}
+                  </button>
+                ))}
               </div>
+            )}
+
+            {page === 'realtor' ? (
+              <button
+                onClick={() => setPage('tenant')}
+                className="flex items-center gap-1.5 bg-white text-teal-900 hover:bg-teal-50 font-extrabold text-xs px-3.5 py-2 rounded-lg shadow transition"
+              >
+                <ArrowLeft size={15} /> 세입자 매물 찾기
+              </button>
             ) : (
-              <button onClick={() => setAuthOpen(true)} className="flex items-center gap-1.5 bg-white text-teal-900 hover:bg-teal-50 font-bold text-xs px-3 py-2 rounded-lg shadow transition">
-                <ShieldCheck size={15} className="text-teal-700" />
-                {lang === 'EN' ? 'Agent Login' : '공인중개사 로그인'}
+              <button
+                onClick={() => setPage('realtor')}
+                className={`flex items-center gap-1.5 font-extrabold text-xs px-3.5 py-2 rounded-lg shadow transition ${agent ? 'bg-amber-500 hover:bg-amber-600 text-slate-950' : 'bg-white text-teal-900 hover:bg-teal-50'}`}
+              >
+                {agent ? <LayoutDashboard size={15} /> : <ShieldCheck size={15} className="text-teal-700" />}
+                {agent ? '공인중개사 관리자 센터' : '공인중개사 로그인'}
               </button>
             )}
           </div>
         </div>
       </header>
 
-      <FilterBar
-        filters={filters}
-        setFilters={handleSetFilters}
-        wishlistOnly={wishlistOnly}
-        setWishlistOnly={setWishlistOnly}
-        wishlistCount={wishlist.length}
-        onReset={handleReset}
-        lang={lang}
-      />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto lg:grid lg:grid-cols-12 gap-4 p-3 lg:p-4">
-        <section className={`${mobileView === 'list' ? 'block' : 'hidden'} lg:block lg:col-span-5 lg:h-[calc(100vh-175px)] lg:overflow-y-auto pr-1 space-y-3`}>
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-extrabold text-slate-800">
-              {lang === 'EN' ? `Verified Listings (${filteredListings.length})` : `전국 추천 매물 (${filteredListings.length}건)`}
-            </h2>
-            {cloudListings.length > 0 && (
-              <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                실시간 중개사 매물 {cloudListings.length}건
-              </span>
-            )}
-          </div>
-
-          {filteredListings.length === 0 ? (
-            <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-sm space-y-2">
-              <p>{lang === 'EN' ? 'No matching properties found.' : '조건에 맞는 매물이 없습니다.'}</p>
-              <button onClick={handleReset} className="text-xs font-bold text-teal-700 underline">필터 초기화</button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pb-16 lg:pb-4">
-              {filteredListings.map((item) => (
-                <ListingCard
-                  key={item.id}
-                  listing={item}
-                  onSelect={setSelectedListing}
-                  isWishlisted={wishlist.includes(item.id)}
-                  onToggleWishlist={toggleWishlist}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className={`${mobileView === 'map' ? 'block h-[calc(100vh-185px)]' : 'hidden'} lg:block lg:col-span-7 lg:h-[calc(100vh-175px)] lg:sticky lg:top-28`}>
-          <KoreaMap
-            listings={filteredListings}
-            selectedRegion={selectedRegion}
-            onSelectRegion={handleSelectRegion}
-            onSelectListing={setSelectedListing}
+      {page === 'realtor' ? (
+        <RealtorPortal
+          agent={agent}
+          onLoginSuccess={handleLoginSuccess}
+          onLogout={handleLogout}
+          onBackToTenant={() => setPage('tenant')}
+          cloudListings={cloudListings}
+          onListingsChanged={loadCloudData}
+        />
+      ) : (
+        <>
+          <FilterBar
+            filters={filters}
+            setFilters={handleSetFilters}
+            wishlistOnly={wishlistOnly}
+            setWishlistOnly={setWishlistOnly}
+            wishlistCount={wishlist.length}
+            onReset={handleReset}
             lang={lang}
           />
-        </section>
-      </main>
 
-      <div className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
-        <button
-          onClick={() => setMobileView(mobileView === 'list' ? 'map' : 'list')}
-          className="bg-slate-900 text-white px-5 py-3 rounded-full shadow-xl font-bold text-xs flex items-center gap-2 border border-slate-700"
-        >
-          {mobileView === 'list' ? <> 지도 보기</> : <><List size={16} className="text-teal-400" /> 목록 보기</>}
-        </button>
-      </div>
+          <main className="flex-1 max-w-7xl w-full mx-auto lg:grid lg:grid-cols-12 gap-4 p-3 lg:p-4">
+            <section className={`${mobileView === 'list' ? 'block' : 'hidden'} lg:block lg:col-span-5 lg:h-[calc(100vh-175px)] lg:overflow-y-auto pr-1 space-y-3`}>
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-sm font-extrabold text-slate-800">
+                  {lang === 'EN' ? `Verified Listings (${filteredListings.length})` : `전국 추천 매물 (${filteredListings.length}건)`}
+                </h2>
+                {cloudListings.length > 0 && (
+                  <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                    실시간 중개사 매물 {cloudListings.length}건
+                  </span>
+                )}
+              </div>
 
-      <RealtorAuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} onLoginSuccess={handleLoginSuccess} />
-      <RealtorPostModal isOpen={postOpen} onClose={() => setPostOpen(false)} onAddListing={handleAddListing} agentInfo={agent} />
+              {filteredListings.length === 0 ? (
+                <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-sm space-y-2">
+                  <p>{lang === 'EN' ? 'No matching properties found.' : '조건에 맞는 매물이 없습니다.'}</p>
+                  <button onClick={handleReset} className="text-xs font-bold text-teal-700 underline">필터 초기화</button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pb-16 lg:pb-4">
+                  {filteredListings.map((item) => (
+                    <ListingCard
+                      key={item.id}
+                      listing={item}
+                      onSelect={setSelectedListing}
+                      isWishlisted={wishlist.includes(item.id)}
+                      onToggleWishlist={toggleWishlist}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className={`${mobileView === 'map' ? 'block h-[calc(100vh-185px)]' : 'hidden'} lg:block lg:col-span-7 lg:h-[calc(100vh-175px)] lg:sticky lg:top-28`}>
+              <KoreaMap
+                listings={filteredListings}
+                selectedRegion={selectedRegion}
+                onSelectRegion={handleSelectRegion}
+                onSelectListing={setSelectedListing}
+                lang={lang}
+              />
+            </section>
+          </main>
+
+          <div className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
+            <button
+              onClick={() => setMobileView(mobileView === 'list' ? 'map' : 'list')}
+              className="bg-slate-900 text-white px-5 py-3 rounded-full shadow-xl font-bold text-xs flex items-center gap-2 border border-slate-700"
+            >
+              {mobileView === 'list' ? <> 지도 보기</> : <><List size={16} className="text-teal-400" /> 목록 보기</>}
+            </button>
+          </div>
+        </>
+      )}
+
       {selectedListing && <ListingModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
     </div>
   )
