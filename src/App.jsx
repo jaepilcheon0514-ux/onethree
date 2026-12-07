@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Home, PlusCircle, LogOut, Map, List, ShieldCheck } from 'lucide-react'
+import { Home, PlusCircle, LogOut, Map, List, ShieldCheck, Cloud } from 'lucide-react'
 import { KOREA_LISTINGS } from './data/koreaListings'
+import { fetchCloudListings } from './lib/supabase'
 import KoreaMap from './components/KoreaMap'
 import FilterBar from './components/FilterBar'
 import RealtorAuthModal from './components/RealtorAuthModal'
@@ -8,7 +9,6 @@ import RealtorPostModal from './components/RealtorPostModal'
 import ListingModal from './components/ListingModal'
 import ListingCard from './components/ListingCard'
 
-const SHARED_KEY = 'onethree_shared_listings'
 const AGENT_KEY = 'onethree_realtor_session'
 const WISH_KEY = 'onethree_wishlist'
 
@@ -38,7 +38,8 @@ const BASE_LISTINGS = KOREA_LISTINGS.map((item) => ({
 export default function App() {
   const [lang, setLang] = useState('KR')
   const [agent, setAgent] = useState(() => JSON.parse(localStorage.getItem(AGENT_KEY) || 'null'))
-  const [sharedListings, setSharedListings] = useState(() => JSON.parse(localStorage.getItem(SHARED_KEY) || '[]'))
+  const [cloudListings, setCloudListings] = useState([])
+  const [cloudConnected, setCloudConnected] = useState(false)
   const [wishlist, setWishlist] = useState(() => JSON.parse(localStorage.getItem(WISH_KEY) || '[]'))
   const [wishlistOnly, setWishlistOnly] = useState(false)
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
@@ -48,16 +49,22 @@ export default function App() {
   const [postOpen, setPostOpen] = useState(false)
   const [mobileView, setMobileView] = useState('list')
 
+  const loadCloudData = async () => {
+    try {
+      const rows = await fetchCloudListings()
+      setCloudListings(rows)
+      setCloudConnected(true)
+    } catch (err) {
+      console.error('Supabase fetch error:', err.message)
+      setCloudConnected(false)
+    }
+  }
+
   useEffect(() => {
-    const syncShared = () => setSharedListings(JSON.parse(localStorage.getItem(SHARED_KEY) || '[]'))
-    window.addEventListener('storage', syncShared)
-    return () => window.removeEventListener('storage', syncShared)
+    loadCloudData()
   }, [])
 
-  const allListings = useMemo(() => {
-    const custom = sharedListings.map((item) => ({ ...item, isUserCreated: true }))
-    return [...custom, ...BASE_LISTINGS]
-  }, [sharedListings])
+  const allListings = useMemo(() => [...cloudListings, ...BASE_LISTINGS], [cloudListings])
 
   const filteredListings = useMemo(() => {
     return allListings.filter((item) => {
@@ -129,8 +136,12 @@ export default function App() {
     localStorage.removeItem(AGENT_KEY)
   }
 
-  const handleAddListing = () => {
-    setSharedListings(JSON.parse(localStorage.getItem(SHARED_KEY) || '[]'))
+  const handleAddListing = (newListing) => {
+    if (newListing) {
+      setCloudListings((prev) => [newListing, ...prev.filter((x) => x.id !== newListing.id)])
+    } else {
+      loadCloudData()
+    }
   }
 
   return (
@@ -140,8 +151,8 @@ export default function App() {
           <div className="flex items-center gap-2 cursor-pointer" onClick={handleReset}>
             <Home className="text-teal-300" size={24} />
             <span className="text-lg font-extrabold tracking-tight">OneThree</span>
-            <span className="hidden sm:inline text-xs bg-teal-800 text-teal-200 px-2 py-0.5 rounded-full">
-              {lang === 'EN' ? 'Korea Expat Housing' : '전국 외국인 부동산'}
+            <span className={`hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-semibold ${cloudConnected ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40' : 'bg-teal-800 text-teal-200'}`}>
+              <Cloud size={11} /> {cloudConnected ? 'Cloud DB Live' : 'Connecting...'}
             </span>
           </div>
 
@@ -192,9 +203,9 @@ export default function App() {
             <h2 className="text-sm font-extrabold text-slate-800">
               {lang === 'EN' ? `Verified Listings (${filteredListings.length})` : `전국 추천 매물 (${filteredListings.length}건)`}
             </h2>
-            {sharedListings.length > 0 && (
-              <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                신규 등록 {sharedListings.length}건 포함
+            {cloudListings.length > 0 && (
+              <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                실시간 중개사 매물 {cloudListings.length}건
               </span>
             )}
           </div>

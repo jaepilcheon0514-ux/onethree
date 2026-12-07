@@ -1,0 +1,68 @@
+import { createClient } from '@supabase/supabase-js'
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://zstvubcracuqhizscfok.supabase.co'
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_nqQj02FtIOYPme3mfEHKfw_b1_5e5wo'
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+
+export function mapDbRowToListing(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    city: row.city || '서울',
+    district: row.district || row.city || '서울',
+    neighborhood: row.neighborhood || '',
+    subway: row.subway || '',
+    property_type: row.property_type || 'Studio',
+    transaction_type: row.transaction_type || '월세',
+    roomCount: row.room_count || '원룸',
+    deposit: Number(row.deposit || 0),
+    monthly_rent: Number(row.monthly_rent || 0),
+    maintenance_fee: Number(row.maintenance_fee || 0),
+    area_m2: Number(row.area_m2 || 23),
+    location_coords: row.lat && row.lng ? { lat: Number(row.lat), lng: Number(row.lng) } : null,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    description_kr: row.description_kr || '',
+    description_en: row.description_en || '',
+    image_url: row.image_url || '',
+    agentId: row.agent_id || '',
+    agentName: row.agent_name || '공인중개사 김원쓰리',
+    isUserCreated: true
+  }
+}
+
+export async function fetchCloudListings() {
+  const { data, error } = await supabase
+    .from('listings')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data || []).map(mapDbRowToListing)
+}
+
+export async function uploadListingImage(file) {
+  if (!file) return null
+  const ext = (file.name.split('.').pop() || 'jpg').replace(/[^a-zA-Z0-9]/g, '')
+  const filePath = `rooms/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`
+
+  const { error } = await supabase.storage
+    .from('listing-images')
+    .upload(filePath, file, { cacheControl: '3600', upsert: false })
+
+  if (error) {
+    console.warn('Storage upload fallback:', error.message)
+    return null
+  }
+  const { data } = supabase.storage.from('listing-images').getPublicUrl(filePath)
+  return data?.publicUrl || null
+}
+
+export async function createCloudListing(payload) {
+  const { data, error } = await supabase
+    .from('listings')
+    .insert([payload])
+    .select()
+    .single()
+  if (error) throw error
+  return mapDbRowToListing(data)
+}

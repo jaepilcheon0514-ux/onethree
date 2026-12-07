@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send } from 'lucide-react'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80'
@@ -19,6 +19,19 @@ export default function ListingModal({ listing, onClose }) {
   const [lang, setLang] = useState('KR')
   const [contact, setContact] = useState('')
   const [sent, setSent] = useState(false)
+  const [market, setMarket] = useState({ regionName: '주변 지역', avgDeposit: 350, avgRent: 50, source: 'loading' })
+
+  useEffect(() => {
+    if (!listing) return
+    setImgIdx(0)
+    setSent(false)
+    fetch(`/api/market-rent?city=${encodeURIComponent(listing.city || '')}&district=${encodeURIComponent(listing.district || listing.neighborhood || '')}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.avgRent) setMarket(data)
+      })
+      .catch(() => {})
+  }, [listing])
 
   if (!listing) return null
 
@@ -30,7 +43,7 @@ export default function ListingModal({ listing, onClose }) {
 
   const toUsd = (man) => Math.round((Number(man || 0) * 10000) / 1380)
   const pyeong = (Number(listing.area_m2 || 23) / 3.3058).toFixed(1)
-  const avgRent = 50
+  const avgRent = Number(market.avgRent || 50)
   const rent = Number(listing.monthly_rent || 0)
 
   const handleInquire = (e) => {
@@ -42,7 +55,6 @@ export default function ListingModal({ listing, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-5 overflow-y-auto" onClick={onClose}>
       <div className="bg-white text-slate-800 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        {/* 상단 이미지 갤러리 */}
         <div className="relative h-60 sm:h-72 bg-slate-900 shrink-0">
           <img
             src={gallery[imgIdx] || FALLBACK_IMG}
@@ -69,7 +81,6 @@ export default function ListingModal({ listing, onClose }) {
           </div>
         </div>
 
-        {/* 본문 스크롤 영역 */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-4">
             <div>
@@ -86,7 +97,6 @@ export default function ListingModal({ listing, onClose }) {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-            {/* 좌측: 가격, 시세 비교, 소개 */}
             <div className="md:col-span-7 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-teal-50/80 border border-teal-200 rounded-xl p-3.5">
@@ -121,19 +131,23 @@ export default function ListingModal({ listing, onClose }) {
               </div>
 
               <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-2">
-                <div className="flex justify-between text-xs font-bold">
-                  <span className="text-slate-600">주변 평균 월세 비교 (지역 평균 {avgRent}만원)</span>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold">
+                  <span className="text-slate-700">
+                    국토부 실거래가 시세 비교 ({market.regionName} 평균 {market.avgDeposit}/{avgRent}만원)
+                  </span>
                   <span className={rent <= avgRent ? 'text-teal-700' : 'text-amber-600'}>
-                    이 매물 {rent}만원 ({rent <= avgRent ? '평균 이하' : `+${rent - avgRent}만원`})
+                    이 매물 {rent}만원 ({rent <= avgRent ? '시세 적정' : `+${rent - avgRent}만원`})
                   </span>
                 </div>
                 <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-teal-600 rounded-full" style={{ width: `${Math.min(100, Math.round((rent / 100) * 100))}%` }} />
+                  <div className="h-full bg-teal-600 rounded-full transition-all" style={{ width: `${Math.min(100, Math.round((rent / Math.max(avgRent * 1.6, 80)) * 100))}%` }} />
                 </div>
+                <p className="text-[11px] text-slate-400">
+                  {market.source === 'live' ? `● 국토교통부 최근 실거래 ${market.sampleCount}건 실시간 반영` : '● 지역 표준 시세 데이터 기준'}
+                </p>
               </div>
             </div>
 
-            {/* 우측: 용어 해설 & 공인중개사 문의 */}
             <div className="md:col-span-5 space-y-4">
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
                 <h3 className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
