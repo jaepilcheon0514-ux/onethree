@@ -8,6 +8,7 @@ import RealtorPortal from './components/RealtorPortal'
 import ListingModal from './components/ListingModal'
 import ListingCard from './components/ListingCard'
 import CompareModal from './components/CompareModal'
+import ExpatGuideModal from './components/ExpatGuideModal'
 
 const AGENT_KEY = 'onethree_realtor_session'
 const WISH_KEY = 'onethree_wishlist'
@@ -58,6 +59,7 @@ export default function App() {
   const [selectedListing, setSelectedListing] = useState(null)
   const [highlightedId, setHighlightedId] = useState(null)
   const [mobileView, setMobileView] = useState('list')
+  const [selecting, setSelecting] = useState(false)
 
   const loadCloudData = async () => {
     try {
@@ -132,11 +134,17 @@ export default function App() {
 
   const handleOpenListing = (listing) => {
     setSelectedListing(listing)
+    setSelecting(true)
     if (listing?.id) {
       const next = [listing.id, ...recentIds.filter((id) => id !== listing.id)].slice(0, 15)
       setRecentIds(next)
       localStorage.setItem(RECENT_KEY, JSON.stringify(next))
     }
+  }
+
+  const handleExpatGuideClick = () => {
+    setSelecting(false)
+    setSelectedListing(null)
   }
 
   const handleToggleCompare = (id) => {
@@ -279,7 +287,8 @@ export default function App() {
                     <ListingCard
                       key={item.id}
                       listing={item}
-                      onSelect={handleOpenListing}
+                      onSelect={() => handleOpenListing(item)}
+                      onExpatGuideClick={handleExpatGuideClick}
                       isWishlisted={wishlist.includes(item.id)}
                       onToggleWishlist={toggleWishlist}
                       isCompared={compareIds.includes(item.id)}

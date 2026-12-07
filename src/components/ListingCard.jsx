@@ -12,7 +12,9 @@ export default function ListingCard({
   isCompared,
   onToggleCompare,
   isHighlighted,
-  onHover
+  onHover,
+  selecting,
+  onExpatGuideClick
 }) {
   const toUsd = (krwMan) => Math.round((Number(krwMan || 0) * 10000) / 1380)
   const rawTags = Array.isArray(listing.tags || listing.expat_tags)
@@ -24,6 +26,9 @@ export default function ListingCard({
     : parseListingImages(listing.image_url)
   const coverUrl = photos[0] || FALLBACK_IMG
   const isContracted = listing.status === 'contracted'
+
+  // 월세 + 관리비 총액 강조 (굵게)
+  const totalMonthlyRent = Number(listing.monthly_rent || 0) + Number(listing.maintenance_fee || 0)
 
   return (
     <div
@@ -87,18 +92,20 @@ export default function ListingCard({
           </h3>
         </div>
 
-        <div className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg">
+        <div className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg shadow-sm">
           <div>
             <span className="text-teal-900 font-extrabold text-base">
-              {listing.deposit}/{listing.monthly_rent}만원
+              {listing.deposit}만원
             </span>
-            <span className="text-[11px] text-slate-500 ml-1.5">
-              (관리비 {listing.maintenance_fee || 0}만)
+            <span className="text-[11px] text-slate-500 ml-1.5 font-bold">
+              (실제 월 납부액 {totalMonthlyRent}만)
             </span>
           </div>
-          <span className="text-[11px] text-slate-500">
-            ~${toUsd(listing.monthly_rent)}/mo
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-black text-xl text-teal-900">
+              ~${toUsd(totalMonthlyRent)}/mo
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
@@ -124,11 +131,17 @@ export default function ListingCard({
         </div>
 
         <button
-          onClick={() => onSelect && onSelect(listing)}
-          className="mt-auto w-full text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white py-2 rounded-lg transition"
+          onClick={() => { onSelect && onSelect(listing); onExpatGuideClick && onExpatGuideClick(); }}
+          className="mt-auto w-full text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white py-2 rounded-lg transition flex items-center justify-center gap-1"
         >
-          상세 보기 (View Listing)
+          {selecting ? '📋' : '상세 보기'} 
+          {!selecting && <span className="hidden sm:inline">(View Listing)</span>}
+          {!selecting && <span className="sm:hidden"> (ExpatGuide)</span>}
         </button>
+
+      {selecting && onExpatGuideClick && (
+        <ExpatGuideModal isOpen={true} onClose={() => onExpatGuideClick && onExpatGuideClick()} />
+      )}
       </div>
     </div>
   )

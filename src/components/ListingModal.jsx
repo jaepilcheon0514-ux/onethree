@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import RentBenchmarkGauge from './RentBenchmarkGauge'
 import {
   X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send,
   ChevronLeft, ChevronRight, Layers, Compass, Car, Calendar,
@@ -255,23 +256,21 @@ export default function ListingModal({ listing, onClose }) {
                 </p>
               </div>
 
-              {/* 국토부 실거래가 시세 비교 바 */}
-              <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold">
-                  <span className="text-slate-700">
-                    국토부 실거래가 시세 비교 ({market.regionName} 평균 {market.avgDeposit}/{avgRent}만원)
+              {/* 실제 월 납부 총액 강조 (월세 + 관리비) */}
+              <div className="bg-gradient-to-r from-teal-50 to-emerald-50 border border-teal-200 rounded-xl p-3.5 shadow-sm">
+                <p className="text-xs font-bold text-slate-600 mb-1">실제 월 납부 총액 (월세 + 관리비)</p>
+                <div className="flex items-center justify-between">
+                  <span className="text-2xl font-extrabold text-teal-900">
+                    {rent + Number(listing.maintenance_fee || 0)}<span className="text-base font-bold text-slate-600">만원</span>
                   </span>
-                  <span className={rent <= avgRent ? 'text-teal-700' : 'text-amber-600'}>
-                    이 매물 {rent}만원 ({rent <= avgRent ? '시세 적정' : `+${rent - avgRent}만원`})
+                  <span className="text-lg font-bold text-emerald-700">
+                    ~${toUsd(rent + Number(listing.maintenance_fee || 0))}/mo
                   </span>
                 </div>
-                <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-teal-600 rounded-full transition-all" style={{ width: `${Math.min(100, Math.round((rent / Math.max(avgRent * 1.6, 80)) * 100))}%` }} />
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  {market.source === 'live' ? `● 국토교통부 최근 실거래 ${market.sampleCount}건 실시간 반영` : '● 지역 표준 시세 데이터 기준'}
-                </p>
               </div>
+
+              {/* 국토부 실거래가 시세 비교 바 (RentBenchmarkGauge) */}
+              <RentBenchmarkGauge listing={listing} />
             </div>
 
             <div className="md:col-span-5 space-y-4">
