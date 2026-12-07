@@ -7,9 +7,11 @@ import FilterBar from './components/FilterBar'
 import RealtorPortal from './components/RealtorPortal'
 import ListingModal from './components/ListingModal'
 import ListingCard from './components/ListingCard'
+import CompareModal from './components/CompareModal'
 
 const AGENT_KEY = 'onethree_realtor_session'
 const WISH_KEY = 'onethree_wishlist'
+const RECENT_KEY = 'onethree_recent_viewed'
 
 const DEFAULT_FILTERS = {
   city: '전체',
@@ -35,16 +37,26 @@ const BASE_LISTINGS = KOREA_LISTINGS.map((item) => ({
 }))
 
 export default function App() {
-  const [page, setPage] = useState('tenant') // 'tenant' | 'realtor'
+  const [page, setPage] = useState('tenant')
   const [lang, setLang] = useState('KR')
   const [agent, setAgent] = useState(() => JSON.parse(localStorage.getItem(AGENT_KEY) || 'null'))
   const [cloudListings, setCloudListings] = useState([])
   const [cloudConnected, setCloudConnected] = useState(false)
+
   const [wishlist, setWishlist] = useState(() => JSON.parse(localStorage.getItem(WISH_KEY) || '[]'))
   const [wishlistOnly, setWishlistOnly] = useState(false)
+
+  const [recentIds, setRecentIds] = useState(() => JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'))
+  const [recentOnly, setRecentOnly] = useState(false)
+
+  const [compareIds, setCompareIds] = useState([])
+  const [compareOpen, setCompareOpen] = useState(false)
+
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [sortBy, setSortBy] = useState('newest')
   const [selectedRegion, setSelectedRegion] = useState('all')
   const [selectedListing, setSelectedListing] = useState(null)
+  const [highlightedId, setHighlightedId] = useState(null)
   const [mobileView, setMobileView] = useState('list')
 
   const loadCloudData = async () => {
@@ -65,8 +77,9 @@ export default function App() {
   const allListings = useMemo(() => [...cloudListings, ...BASE_LISTINGS], [cloudListings])
 
   const filteredListings = useMemo(() => {
-    return allListings.filter((item) => {
+    const filtered = allListings.filter((item) => {
       if (wishlistOnly && !wishlist.includes(item.id)) return false
+      if (recentOnly && !recentIds.includes(item.id)) return false
       if (selectedRegion !== 'all') {
         const cities = REGION_CITIES[selectedRegion] || []
         if (!cities.some((c) => (item.city || '').includes(c))) return false
@@ -100,7 +113,42 @@ export default function App() {
       }
       return true
     })
-  }, [allListings, wishlistOnly, wishlist, selectedRegion, filters])
+
+    const sorted = [...filtered]
+    if (sortBy === 'rentAsc') {
+      sorted.sort((a, b) => Number(a.monthly_rent || 0) - Number(b.monthly_rent || 0))
+    } else if (sortBy === 'depositAsc') {
+      sorted.sort((a, b) => Number(a.deposit || 0) - Number(b.deposit || 0))
+    } else if (sortBy === 'areaDesc') {
+      sorted.sort((a, b) => Number(b.area_m2 || 0) - Number(a.area_m2 || 0))
+    }
+    return sorted
+  }, [allListings, wishlistOnly, wishlist, recentOnly, recentIds, selectedRegion, filters, sortBy])
+
+  const compareItems = useMemo(
+    () => allListings.filter((item) => compareIds.includes(item.id)),
+    [allListings, compareIds]
+  )
+
+  const handleOpenListing = (listing) => {
+    setSelectedListing(listing)
+    if (listing?.id) {
+      const next = [listing.id, ...recentIds.filter((id) => id !== listing.id)].slice(0, 15)
+      setRecentIds(next)
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+    }
+  }
+
+  const handleToggleCompare = (id) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id)
+      if (prev.length >= 3) {
+        alert('방 비교하기는 최대 3개까지 선택할 수 있습니다.')
+        return prev
+      }
+      return [...prev, id]
+    })
+  }
 
   const handleSetFilters = (next) => {
     if (next.city !== filters.city) setSelectedRegion('all')
@@ -116,6 +164,8 @@ export default function App() {
     setFilters(DEFAULT_FILTERS)
     setSelectedRegion('all')
     setWishlistOnly(false)
+    setRecentOnly(false)
+    setSortBy('newest')
   }
 
   const toggleWishlist = (id) => {
@@ -194,6 +244,13 @@ export default function App() {
             wishlistOnly={wishlistOnly}
             setWishlistOnly={setWishlistOnly}
             wishlistCount={wishlist.length}
+            recentOnly={recentOnly}
+            setRecentOnly={setRecentOnly}
+            recentCount={recentIds.length}
+            compareCount={compareIds.length}
+            onOpenCompare={() => setCompareOpen(true)}
+            sortBy={sortBy}
+            setSortBy={setSortBy}
             onReset={handleReset}
             lang={lang}
           />
@@ -222,9 +279,13 @@ export default function App() {
                     <ListingCard
                       key={item.id}
                       listing={item}
-                      onSelect={setSelectedListing}
+                      onSelect={handleOpenListing}
                       isWishlisted={wishlist.includes(item.id)}
                       onToggleWishlist={toggleWishlist}
+                      isCompared={compareIds.includes(item.id)}
+                      onToggleCompare={handleToggleCompare}
+                      isHighlighted={highlightedId === item.id}
+                      onHover={setHighlightedId}
                     />
                   ))}
                 </div>
@@ -236,7 +297,8 @@ export default function App() {
                 listings={filteredListings}
                 selectedRegion={selectedRegion}
                 onSelectRegion={handleSelectRegion}
-                onSelectListing={setSelectedListing}
+                onSelectListing={handleOpenListing}
+                highlightedId={highlightedId}
                 lang={lang}
               />
             </section>
@@ -254,6 +316,14 @@ export default function App() {
       )}
 
       {selectedListing && <ListingModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
+      {compareOpen && (
+        <CompareModal
+          items={compareItems}
+          onClose={() => setCompareOpen(false)}
+          onRemove={handleToggleCompare}
+          onSelectListing={handleOpenListing}
+        />
+      )}
     </div>
   )
 }

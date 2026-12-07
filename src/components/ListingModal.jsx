@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react'
-import { X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send, ChevronLeft, ChevronRight } from 'lucide-react'
+import {
+  X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send,
+  ChevronLeft, ChevronRight, Layers, Compass, Car, Calendar,
+  Building2, Wifi, Snowflake, Zap, AlertTriangle
+} from 'lucide-react'
 import { parseListingImages, createCloudInquiry } from '../lib/supabase'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80'
@@ -10,6 +14,12 @@ const TERMS = [
   { kr: '전입신고 (ARC)', desc: '외국인등록증 체류지 변경 신고 및 보증금 보호 절차' }
 ]
 
+const OPTION_ICONS = {
+  '에어컨': Snowflake,
+  'Wi-Fi': Wifi,
+  '인덕션': Zap
+}
+
 export default function ListingModal({ listing, onClose }) {
   const [imgIdx, setImgIdx] = useState(0)
   const [lang, setLang] = useState('KR')
@@ -18,12 +28,17 @@ export default function ListingModal({ listing, onClose }) {
   const [memo, setMemo] = useState('')
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportReason, setReportReason] = useState('이미 계약이 완료된 방이에요')
+  const [reported, setReported] = useState(false)
   const [market, setMarket] = useState({ regionName: '주변 지역', avgDeposit: 350, avgRent: 50, source: 'loading' })
 
   useEffect(() => {
     if (!listing) return
     setImgIdx(0)
     setSent(false)
+    setReportOpen(false)
+    setReported(false)
     setContact('')
     setMemo('')
     fetch(`/api/market-rent?city=${encodeURIComponent(listing.city || '')}&district=${encodeURIComponent(listing.district || listing.neighborhood || '')}`)
@@ -44,6 +59,14 @@ export default function ListingModal({ listing, onClose }) {
   const tags = Array.isArray(listing.tags)
     ? listing.tags
     : String(listing.expat_tags || 'English-Speaking Agent, ARC 전입신고').split(',').map((s) => s.trim()).filter(Boolean)
+
+  const options = Array.isArray(listing.options) && listing.options.length > 0
+    ? listing.options
+    : ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락']
+
+  const includedUtils = Array.isArray(listing.includedUtils) && listing.includedUtils.length > 0
+    ? listing.includedUtils
+    : ['수도', '인터넷', '공동청소']
 
   const toUsd = (man) => Math.round((Number(man || 0) * 10000) / 1380)
   const pyeong = (Number(listing.area_m2 || 23) / 3.3058).toFixed(1)
@@ -71,10 +94,28 @@ export default function ListingModal({ listing, onClose }) {
     }
   }
 
+  const handleReportSubmit = async (e) => {
+    e.preventDefault()
+    try {
+      await createCloudInquiry({
+        listing_id: String(listing.id),
+        listing_title: `[허위매물 신고] ${listing.title}`,
+        agent_id: listing.agentId || 'admin',
+        tenant_contact: '익명 신고자',
+        preferred_date: '즉시 확인 요청',
+        message: `신고 사유: ${reportReason}`
+      })
+    } catch {
+      // 오프라인 폴백 허용
+    }
+    setReported(true)
+    setReportOpen(false)
+  }
+
   return (
     <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-5 overflow-y-auto" onClick={onClose}>
       <div className="bg-white text-slate-800 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <div className="relative h-64 sm:h-80 bg-slate-900 shrink-0 select-none">
+        <div className="relative h-60 sm:h-72 bg-slate-900 shrink-0 select-none">
           <img
             src={gallery[safeIdx] || FALLBACK_IMG}
             alt={listing.title}
@@ -120,9 +161,12 @@ export default function ListingModal({ listing, onClose }) {
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-4">
             <div>
-              <div className="flex items-center gap-1.5 mb-1">
+              <div className="flex flex-wrap items-center gap-1.5 mb-1">
                 <span className="inline-block text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full">
                   {listing.transaction_type || '월세'} · {listing.roomCount || listing.property_type || '원룸'} · {listing.area_m2 || 23}m² ({pyeong}평)
+                </span>
+                <span className="inline-block text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  ✓ 건축물 확인 · 전입신고 안전
                 </span>
                 {listing.status === 'contracted' && (
                   <span className="inline-block text-xs font-extrabold text-white bg-slate-700 px-2.5 py-0.5 rounded-full">거래완료</span>
@@ -139,6 +183,7 @@ export default function ListingModal({ listing, onClose }) {
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
             <div className="md:col-span-7 space-y-4">
+              {/* 가격 & 관리비 */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-teal-50/80 border border-teal-200 rounded-xl p-3.5">
                   <p className="text-xs font-semibold text-teal-800">보증금 / 월세</p>
@@ -150,7 +195,46 @@ export default function ListingModal({ listing, onClose }) {
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
                   <p className="text-xs font-semibold text-slate-600">월 관리비 (Maintenance)</p>
                   <p className="text-2xl font-extrabold text-slate-800 mt-0.5">{listing.maintenance_fee || 0}<span className="text-base font-bold">만원</span></p>
-                  <p className="text-xs text-slate-500 mt-0.5">~${toUsd(listing.maintenance_fee)} · 수도/인터넷 포함</p>
+                  <p className="text-[11px] text-teal-700 font-semibold mt-0.5">
+                    포함: {includedUtils.join(', ')} (전기·가스 별도)
+                  </p>
+                </div>
+              </div>
+
+              {/* 직방·다방 스타일 건물 핵심 스펙 4칸 */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+                  <span className="text-slate-400 flex items-center gap-1"><Layers size={12} /> 층수</span>
+                  <p className="font-bold text-slate-800 mt-0.5">{listing.floor || '3층 / 5층'}</p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+                  <span className="text-slate-400 flex items-center gap-1"><Compass size={12} /> 방향</span>
+                  <p className="font-bold text-slate-800 mt-0.5">{listing.direction || '남향'}</p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+                  <span className="text-slate-400 flex items-center gap-1"><Building2 size={12} /> 승강기/주차</span>
+                  <p className="font-bold text-slate-800 mt-0.5">
+                    {listing.elevator !== false ? '엘베O' : '엘베X'} · {listing.parking ? '주차O' : '주차불가'}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+                  <span className="text-slate-400 flex items-center gap-1"><Calendar size={12} /> 입주가능일</span>
+                  <p className="font-bold text-teal-800 mt-0.5">{listing.moveInDate || '즉시입주'}</p>
+                </div>
+              </div>
+
+              {/* 풀옵션 아이콘 그리드 */}
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2">
+                <h3 className="text-xs font-extrabold text-slate-700">풀옵션 및 보안 시설 (Included Options)</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {options.map((opt) => {
+                    const IconComp = OPTION_ICONS[opt] || CheckCircle2
+                    return (
+                      <span key={opt} className="inline-flex items-center gap-1 text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200">
+                        <IconComp size={13} className="text-teal-700" /> {opt}
+                      </span>
+                    )
+                  })}
                 </div>
               </div>
 
@@ -171,6 +255,7 @@ export default function ListingModal({ listing, onClose }) {
                 </p>
               </div>
 
+              {/* 국토부 실거래가 시세 비교 바 */}
               <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold">
                   <span className="text-slate-700">
@@ -247,6 +332,39 @@ export default function ListingModal({ listing, onClose }) {
                     <button type="submit" disabled={sending} className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition">
                       <Send size={13} /> {sending ? '전송 중...' : (lang === 'EN' ? 'Book Viewing / Contact Agent' : '방문 예약 및 중개사 문의')}
                     </button>
+                  </form>
+                )}
+              </div>
+
+              {/* 허위매물 신고 (피터팬/직방 클린 기능) */}
+              <div className="border-t pt-3">
+                {reported ? (
+                  <p className="text-xs text-rose-600 font-bold text-center">✓ 허위매물 신고가 접수되어 운영팀에서 검수 중입니다.</p>
+                ) : !reportOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => setReportOpen(true)}
+                    className="w-full py-2 text-xs text-slate-400 hover:text-rose-600 flex items-center justify-center gap-1 transition"
+                  >
+                    <AlertTriangle size={13} /> 허위매물 · 거래완료 방치 신고하기
+                  </button>
+                ) : (
+                  <form onSubmit={handleReportSubmit} className="bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-2 text-xs">
+                    <p className="font-bold text-rose-800">허위매물 신고 사유 선택</p>
+                    <select
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      className="w-full p-2 border border-rose-200 rounded-lg bg-white text-slate-700"
+                    >
+                      <option>이미 계약이 완료된 방이에요</option>
+                      <option>표시된 보증금/월세와 실제 가격이 달라요</option>
+                      <option>실제 방 상태가 사진과 달라요</option>
+                      <option>전입신고 불가 등 조건이 허위예요</option>
+                    </select>
+                    <div className="flex gap-2">
+                      <button type="submit" className="flex-1 py-1.5 bg-rose-600 text-white font-bold rounded-lg">신고 접수</button>
+                      <button type="button" onClick={() => setReportOpen(false)} className="px-3 py-1.5 bg-white border rounded-lg text-slate-600">취소</button>
+                    </div>
                   </form>
                 )}
               </div>

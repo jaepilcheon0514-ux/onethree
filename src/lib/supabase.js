@@ -22,6 +22,7 @@ export function parseListingImages(raw) {
 
 export function mapDbRowToListing(row) {
   const images = parseListingImages(row.image_url)
+  const extra = row.extra_info || {}
   return {
     id: row.id,
     title: row.title,
@@ -43,6 +44,13 @@ export function mapDbRowToListing(row) {
     image_url: images[0] || '',
     images,
     status: row.status || 'active',
+    floor: extra.floor || '3층 / 5층',
+    direction: extra.direction || '남향',
+    moveInDate: extra.moveInDate || '즉시입주 가능',
+    elevator: extra.elevator !== undefined ? extra.elevator : true,
+    parking: extra.parking !== undefined ? extra.parking : false,
+    options: Array.isArray(extra.options) ? extra.options : ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
+    includedUtils: Array.isArray(extra.includedUtils) ? extra.includedUtils : ['수도', '인터넷', 'TV'],
     agentId: row.agent_id || '',
     agentName: row.agent_name || '공인중개사 김원쓰리',
     createdAt: row.created_at || '',

@@ -1,10 +1,19 @@
 import React from 'react'
-import { MapPin, Heart, Images } from 'lucide-react'
+import { MapPin, Heart, Images, Scale, Building2 } from 'lucide-react'
 import { parseListingImages } from '../lib/supabase'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=600&q=80'
 
-export default function ListingCard({ listing, onSelect, isWishlisted, onToggleWishlist }) {
+export default function ListingCard({
+  listing,
+  onSelect,
+  isWishlisted,
+  onToggleWishlist,
+  isCompared,
+  onToggleCompare,
+  isHighlighted,
+  onHover
+}) {
   const toUsd = (krwMan) => Math.round((Number(krwMan || 0) * 10000) / 1380)
   const rawTags = Array.isArray(listing.tags || listing.expat_tags)
     ? (listing.tags || listing.expat_tags).join(', ')
@@ -17,7 +26,13 @@ export default function ListingCard({ listing, onSelect, isWishlisted, onToggleW
   const isContracted = listing.status === 'contracted'
 
   return (
-    <div className="bg-white rounded-xl border hover:shadow-md transition overflow-hidden flex flex-col relative group">
+    <div
+      onMouseEnter={() => onHover && onHover(listing.id)}
+      onMouseLeave={() => onHover && onHover(null)}
+      className={`bg-white rounded-xl border transition overflow-hidden flex flex-col relative group ${
+        isHighlighted ? 'ring-2 ring-rose-500 border-rose-500 shadow-lg' : 'hover:shadow-md border-slate-200'
+      }`}
+    >
       <div className="relative h-44 w-full bg-slate-200 overflow-hidden cursor-pointer" onClick={() => onSelect && onSelect(listing)}>
         <img
           src={coverUrl}
@@ -40,39 +55,61 @@ export default function ListingCard({ listing, onSelect, isWishlisted, onToggleW
             <Images size={12} /> {photos.length}장
           </div>
         )}
-        {onToggleWishlist && (
-          <button
-            onClick={(e) => { e.stopPropagation(); onToggleWishlist(listing.id) }}
-            className="absolute top-2 right-2 p-1.5 rounded-full bg-white/90 hover:bg-white shadow"
-          >
-            <Heart size={15} className={isWishlisted ? 'fill-rose-500 text-rose-500' : 'text-slate-600'} />
-          </button>
-        )}
+
+        <div className="absolute top-2 right-2 flex items-center gap-1.5">
+          {onToggleCompare && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onToggleCompare(listing.id) }}
+              title="방 비교하기 담기"
+              className={`px-2 py-1 rounded-full text-[10px] font-extrabold shadow flex items-center gap-1 transition ${
+                isCompared ? 'bg-amber-400 text-slate-950' : 'bg-white/90 hover:bg-white text-slate-700'
+              }`}
+            >
+              <Scale size={12} /> {isCompared ? '비교중' : '비교'}
+            </button>
+          )}
+          {onToggleWishlist && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onToggleWishlist(listing.id) }}
+              className="p-1.5 rounded-full bg-white/90 hover:bg-white shadow"
+              title="찜하기"
+            >
+              <Heart size={15} className={isWishlisted ? 'fill-rose-500 text-rose-500' : 'text-slate-600'} />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="p-3.5 space-y-2.5 flex-1 flex flex-col">
-        <h3 className="font-bold text-slate-800 text-sm truncate" title={listing.title}>
-          {listing.title}
-        </h3>
+        <div className="flex items-center justify-between gap-1">
+          <h3 className="font-bold text-slate-800 text-sm truncate" title={listing.title}>
+            {listing.title}
+          </h3>
+        </div>
 
         <div className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg">
-          <span className="text-teal-900 font-extrabold text-base">
-            {listing.deposit}/{listing.monthly_rent}만원
-          </span>
+          <div>
+            <span className="text-teal-900 font-extrabold text-base">
+              {listing.deposit}/{listing.monthly_rent}만원
+            </span>
+            <span className="text-[11px] text-slate-500 ml-1.5">
+              (관리비 {listing.maintenance_fee || 0}만)
+            </span>
+          </div>
           <span className="text-[11px] text-slate-500">
-            (~${toUsd(listing.deposit)} / ~${toUsd(listing.monthly_rent)})
+            ~${toUsd(listing.monthly_rent)}/mo
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-          <span className="px-2 py-0.5 bg-slate-100 rounded border border-slate-200">
-            {listing.area_m2 || '—'}m² · {(Number(listing.area_m2 || 0) / 3.3058).toFixed(1)}평
+          <span className="px-2 py-0.5 bg-slate-100 rounded border border-slate-200 font-medium">
+            {listing.roomCount || listing.property_type || '원룸'} · {listing.area_m2 || 23}m² ({(Number(listing.area_m2 || 23) / 3.3058).toFixed(1)}평)
+          </span>
+          <span className="px-2 py-0.5 bg-slate-100 rounded border border-slate-200 flex items-center gap-1">
+            <Building2 size={11} /> {listing.floor || '3층/5층'}
           </span>
           <span className="px-2 py-0.5 bg-slate-100 rounded border border-slate-200 flex items-center gap-1">
             <MapPin size={11} /> {listing.subway || '역세권'}
-          </span>
-          <span className="px-2 py-0.5 bg-slate-100 rounded border border-slate-200">
-            {listing.roomCount || listing.property_type || '원룸'}
           </span>
         </div>
 
