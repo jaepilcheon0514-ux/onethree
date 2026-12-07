@@ -1,105 +1,247 @@
-import { useState, useEffect } from 'react'
-import DaeguMap from './components/DaeguMap'
-import ListingCard from './components/ListingCard'
-import PropertyModal from './components/PropertyModal'
+import React, { useState, useEffect, useMemo } from 'react'
+import { Home, PlusCircle, LogOut, Map, List, ShieldCheck } from 'lucide-react'
+import { KOREA_LISTINGS } from './data/koreaListings'
+import KoreaMap from './components/KoreaMap'
+import FilterBar from './components/FilterBar'
 import RealtorAuthModal from './components/RealtorAuthModal'
 import RealtorPostModal from './components/RealtorPostModal'
-import { DISTRICTS, MOCK_LISTINGS } from './data/mockListings'
 import ListingModal from './components/ListingModal'
+import ListingCard from './components/ListingCard'
 
-function App() {
-  const [lang, setLang] = useState('KR') // KR | EN | 中文
-  const [listings, setListings] = useState(MOCK_LISTINGS) // 즉시 mock 데이터 사용
-  const [selectedDistrict, setSelectedDistrict] = useState('All')
+const SHARED_KEY = 'onethree_shared_listings'
+const AGENT_KEY = 'onethree_realtor_session'
+const WISH_KEY = 'onethree_wishlist'
+
+const DEFAULT_FILTERS = {
+  city: '전체',
+  keyword: '',
+  transType: '전체',
+  roomType: '전체',
+  maxRent: 200,
+  expatTags: []
+}
+
+const REGION_CITIES = {
+  capital: ['서울', '인천', '경기'],
+  chungcheong: ['대전', '충남', '충북', '세종'],
+  gyeongbuk: ['대구', '경북'],
+  gyeongnam: ['부산', '경남', '울산'],
+  jeolla: ['광주', '전남', '전북'],
+  jeju: ['제주']
+}
+
+const BASE_LISTINGS = KOREA_LISTINGS.map((item) => ({
+  ...item,
+  title: item.title || `[${item.district}] ${item.neighborhood} ${item.roomCount || ''}`.trim()
+}))
+
+export default function App() {
+  const [lang, setLang] = useState('KR')
+  const [agent, setAgent] = useState(() => JSON.parse(localStorage.getItem(AGENT_KEY) || 'null'))
+  const [sharedListings, setSharedListings] = useState(() => JSON.parse(localStorage.getItem(SHARED_KEY) || '[]'))
+  const [wishlist, setWishlist] = useState(() => JSON.parse(localStorage.getItem(WISH_KEY) || '[]'))
+  const [wishlistOnly, setWishlistOnly] = useState(false)
+  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [selectedRegion, setSelectedRegion] = useState('all')
   const [selectedListing, setSelectedListing] = useState(null)
+  const [authOpen, setAuthOpen] = useState(false)
+  const [postOpen, setPostOpen] = useState(false)
+  const [mobileView, setMobileView] = useState('list')
 
-  // 필터링 함수 (지역 기반)
-  const filtered = selectedDistrict === 'All' 
-    ? listings 
-    : listings.filter(l => l.district === selectedDistrict)
+  useEffect(() => {
+    const syncShared = () => setSharedListings(JSON.parse(localStorage.getItem(SHARED_KEY) || '[]'))
+    window.addEventListener('storage', syncShared)
+    return () => window.removeEventListener('storage', syncShared)
+  }, [])
+
+  const allListings = useMemo(() => {
+    const custom = sharedListings.map((item) => ({ ...item, isUserCreated: true }))
+    return [...custom, ...BASE_LISTINGS]
+  }, [sharedListings])
+
+  const filteredListings = useMemo(() => {
+    return allListings.filter((item) => {
+      if (wishlistOnly && !wishlist.includes(item.id)) return false
+      if (selectedRegion !== 'all') {
+        const cities = REGION_CITIES[selectedRegion] || []
+        if (!cities.some((c) => (item.city || '').includes(c))) return false
+      }
+      if (filters.city !== '전체' && !(item.city || '').includes(filters.city)) return false
+      if (filters.transType !== '전체' && (item.transaction_type || item.transType) !== filters.transType) return false
+      if (filters.roomType !== '전체') {
+        const r = item.roomCount || item.roomType || ''
+        const p = item.property_type || ''
+        const matchRoom =
+          r === filters.roomType ||
+          (filters.roomType === '원룸' && p === 'Studio') ||
+          (filters.roomType === '오피스텔' && p === 'Officetel') ||
+          (filters.roomType === '아파트' && p === 'Apartment')
+        if (!matchRoom) return false
+      }
+      if (Number(item.monthly_rent || 0) > Number(filters.maxRent || 200)) return false
+      if (filters.keyword.trim()) {
+        const q = filters.keyword.toLowerCase()
+        const blob = `${item.title} ${item.city} ${item.district} ${item.neighborhood} ${item.subway}`.toLowerCase()
+        if (!blob.includes(q)) return false
+      }
+      if (filters.expatTags.length > 0) {
+        const tagText = `${(item.tags || []).join(' ')} ${item.expat_tags || ''} ${item.transaction_type || ''}`.toLowerCase()
+        const hasAll = filters.expatTags.every((chip) =>
+          chip === 'Short-Term'
+            ? tagText.includes('short') || tagText.includes('단기')
+            : tagText.includes(chip.toLowerCase())
+        )
+        if (!hasAll) return false
+      }
+      return true
+    })
+  }, [allListings, wishlistOnly, wishlist, selectedRegion, filters])
+
+  const handleSetFilters = (next) => {
+    if (next.city !== filters.city) setSelectedRegion('all')
+    setFilters(next)
+  }
+
+  const handleSelectRegion = (reg) => {
+    setSelectedRegion(reg)
+    setFilters((prev) => ({ ...prev, city: '전체' }))
+  }
+
+  const handleReset = () => {
+    setFilters(DEFAULT_FILTERS)
+    setSelectedRegion('all')
+    setWishlistOnly(false)
+  }
+
+  const toggleWishlist = (id) => {
+    const next = wishlist.includes(id) ? wishlist.filter((x) => x !== id) : [...wishlist, id]
+    setWishlist(next)
+    localStorage.setItem(WISH_KEY, JSON.stringify(next))
+  }
+
+  const handleLoginSuccess = (agentData) => {
+    setAgent(agentData)
+    localStorage.setItem(AGENT_KEY, JSON.stringify(agentData))
+  }
+
+  const handleLogout = () => {
+    setAgent(null)
+    localStorage.removeItem(AGENT_KEY)
+  }
+
+  const handleAddListing = () => {
+    setSharedListings(JSON.parse(localStorage.getItem(SHARED_KEY) || '[]'))
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-800">
-      {/* 헤더 */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-          <h1 className="text-xl font-extrabold tracking-tight text-teal-800">
-            OneThree <span className="font-normal text-slate-500">(원쓰리)</span>
-          </h1>
-          
-          {/* 언어 선택기 */}
-          <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
-            {['KR', 'EN'].map(l => (
-              <button 
-                key={l} 
-                onClick={() => setLang(l)}
-                className={`px-3 py-1.5 text-xs font-bold rounded transition ${
-                  lang === l ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {l}
-              </button>
-            ))}
+    <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden">
+      <header className="bg-teal-900 text-white px-4 py-3 shadow-md z-40">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 cursor-pointer" onClick={handleReset}>
+            <Home className="text-teal-300" size={24} />
+            <span className="text-lg font-extrabold tracking-tight">OneThree</span>
+            <span className="hidden sm:inline text-xs bg-teal-800 text-teal-200 px-2 py-0.5 rounded-full">
+              {lang === 'EN' ? 'Korea Expat Housing' : '전국 외국인 부동산'}
+            </span>
           </div>
 
-          {/* 로고 아이콘 */}
-          <div className="hidden sm:flex items-center gap-2 text-teal-600">
-            🏠🌍
+          <div className="flex items-center gap-2">
+            <div className="flex bg-teal-950/60 p-0.5 rounded-lg text-xs font-bold border border-teal-700">
+              {['KR', 'EN'].map((l) => (
+                <button key={l} onClick={() => setLang(l)} className={`px-2.5 py-1 rounded ${lang === l ? 'bg-teal-500 text-white' : 'text-teal-200'}`}>
+                  {l}
+                </button>
+              ))}
+            </div>
+
+            {agent ? (
+              <div className="flex items-center gap-1.5">
+                <span className="hidden md:inline-flex items-center gap-1 text-xs bg-teal-800 px-2.5 py-1.5 rounded-lg text-teal-100">
+                  <ShieldCheck size={14} className="text-amber-400" /> {agent.id || '공인중개사'}
+                </span>
+                <button onClick={() => setPostOpen(true)} className="flex items-center gap-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-lg shadow transition">
+                  <PlusCircle size={15} /> {lang === 'EN' ? 'Post Listing' : '+ 매물 올리기'}
+                </button>
+                <button onClick={handleLogout} title="로그아웃" className="p-2 bg-teal-800 hover:bg-teal-700 rounded-lg text-teal-200">
+                  <LogOut size={15} />
+                </button>
+              </div>
+            ) : (
+              <button onClick={() => setAuthOpen(true)} className="flex items-center gap-1.5 bg-white text-teal-900 hover:bg-teal-50 font-bold text-xs px-3 py-2 rounded-lg shadow transition">
+                <ShieldCheck size={15} className="text-teal-700" />
+                {lang === 'EN' ? 'Agent Login' : '공인중개사 로그인'}
+              </button>
+            )}
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto flex flex-col lg:flex-row h-[calc(100vh-68px)] overflow-hidden">
-        {/* 왼쪽: 필터 + 리스트 (40% desktop) */}
-        <aside className="flex-shrink-0 w-full lg:w-[42%] bg-white border-r overflow-y-auto">
-          {/* 필터 바 (모바일 스크롤 칩) */}
-          <div className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur px-3 py-2 border-b flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible">
-            {DISTRICTS.map(d => (
-              <button
-                key={d.key}
-                onClick={() => setSelectedDistrict(d.key)}
-                className={`shrink-0 lg:w-full px-4 py-2 rounded-full text-xs font-bold border transition ${
-                  selectedDistrict === d.key 
-                    ? 'bg-teal-700 text-white border-teal-700' 
-                    : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'
-                }`}
-              >
-                {lang === 'EN' ? d.en : d.kr}
-              </button>
-            ))}
+      <FilterBar
+        filters={filters}
+        setFilters={handleSetFilters}
+        wishlistOnly={wishlistOnly}
+        setWishlistOnly={setWishlistOnly}
+        wishlistCount={wishlist.length}
+        onReset={handleReset}
+        lang={lang}
+      />
+
+      <main className="flex-1 max-w-7xl w-full mx-auto lg:grid lg:grid-cols-12 gap-4 p-3 lg:p-4">
+        <section className={`${mobileView === 'list' ? 'block' : 'hidden'} lg:block lg:col-span-5 lg:h-[calc(100vh-175px)] lg:overflow-y-auto pr-1 space-y-3`}>
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-sm font-extrabold text-slate-800">
+              {lang === 'EN' ? `Verified Listings (${filteredListings.length})` : `전국 추천 매물 (${filteredListings.length}건)`}
+            </h2>
+            {sharedListings.length > 0 && (
+              <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                신규 등록 {sharedListings.length}건 포함
+              </span>
+            )}
           </div>
 
-          {/* 매물 리스트 */}
-          <div className="p-3 space-y-3">
-            {filtered.map(l => (
-              <ListingCard key={l.id} listing={l} />
-            ))}
-          </div>
-        </aside>
+          {filteredListings.length === 0 ? (
+            <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-sm space-y-2">
+              <p>{lang === 'EN' ? 'No matching properties found.' : '조건에 맞는 매물이 없습니다.'}</p>
+              <button onClick={handleReset} className="text-xs font-bold text-teal-700 underline">필터 초기화</button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pb-16 lg:pb-4">
+              {filteredListings.map((item) => (
+                <ListingCard
+                  key={item.id}
+                  listing={item}
+                  onSelect={setSelectedListing}
+                  isWishlisted={wishlist.includes(item.id)}
+                  onToggleWishlist={toggleWishlist}
+                />
+              ))}
+            </div>
+          )}
+        </section>
 
-        {/* 오른쪽: 대구 5 개 구 상호작용 지도 */}
-        <section className="flex-shrink-0 w-full lg:w-[58%] p-3">
-          <DaeguMap 
-            listings={filtered} 
-            selectedDistrict={selectedDistrict}
-            onSelectDistrict={setSelectedDistrict}
+        <section className={`${mobileView === 'map' ? 'block h-[calc(100vh-185px)]' : 'hidden'} lg:block lg:col-span-7 lg:h-[calc(100vh-175px)] lg:sticky lg:top-28`}>
+          <KoreaMap
+            listings={filteredListings}
+            selectedRegion={selectedRegion}
+            onSelectRegion={handleSelectRegion}
             onSelectListing={setSelectedListing}
             lang={lang}
           />
         </section>
       </main>
 
-      {/* 부동산 공인중개사 로그인 모달 */}
-      {selectedListing && <RealtorAuthModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
-      {/* 매물 상세보기 모달 (공인중개사가 아닌 경우) */}
-      {!selectedListing?.agentName && selectedListing && <PropertyModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
-      {/* 공인중개사 매물 등록 모달 (업로드 단계 1 → 2 로 전환) */}
-      {selectedListing?.agentName && <RealtorPostModal isOpen={!!selectedListing} onClose={() => setSelectedListing(null)} />}
-      {/* ListingModal: 이미지 갤러리 + 가격 비교 (공인중개사 리뷰 후) */}
-      {selectedListing?.hasReview && <ListingModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
+      <div className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
+        <button
+          onClick={() => setMobileView(mobileView === 'list' ? 'map' : 'list')}
+          className="bg-slate-900 text-white px-5 py-3 rounded-full shadow-xl font-bold text-xs flex items-center gap-2 border border-slate-700"
+        >
+          {mobileView === 'list' ? <> 지도 보기</> : <><List size={16} className="text-teal-400" /> 목록 보기</>}
+        </button>
+      </div>
+
+      <RealtorAuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} onLoginSuccess={handleLoginSuccess} />
+      <RealtorPostModal isOpen={postOpen} onClose={() => setPostOpen(false)} onAddListing={handleAddListing} agentInfo={agent} />
+      {selectedListing && <ListingModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
     </div>
   )
 }
-
-export default App
-

@@ -50,7 +50,7 @@ export const nationwideMockListings = [
   { id: 'J1', title: '제주도 · 호캉스 전용 villa(풀옵션)', district: '제주', neighborhood: '서귀포시', area_m2: 90.0, deposit: 300, monthly_rent: 450, maintenance_fee: 50, expat_tags: ['English', 'Short-Term'], status: 'Available' }
 ]
 
-export default KOREA_DATA
+// export default KOREA_DATA
 // OneThree - 대한민국 전국 주요 도시 12 개 매물 데이터
 export const KOREA_DISTRICTS = [
   { key: 'all', kr: '전국', en: 'Nationwide', avgDeposit: 380, avgRent: 45 },
