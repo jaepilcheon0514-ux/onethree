@@ -23,6 +23,15 @@ const OPTION_ICONS = {
 
 const toUsd = (man) => Math.round((Number(man || 0) * 10000) / 1380)
 
+const LANGUAGES = [
+  { code: 'KR', label: '한국어' },
+  { code: 'EN', label: 'English' },
+  { code: 'VN', label: 'Tiếng Việt' },
+  { code: 'TH', label: 'ไทย' },
+  { code: 'CN', label: '中文' },
+  { code: 'UZ', label: 'Oʻzbekcha' }
+]
+
 export default function ListingModal({ listing, onClose }) {
   const [imgIdx, setImgIdx] = useState(0)
   const [lang, setLang] = useState('KR')
@@ -34,6 +43,7 @@ export default function ListingModal({ listing, onClose }) {
   const [reportOpen, setReportOpen] = useState(false)
   const [reportReason, setReportReason] = useState('이미 계약이 완료된 방이에요')
   const [reported, setReported] = useState(false)
+  const [toastMessage, setToastMessage] = useState('')
   const [market, setMarket] = useState({ regionName: '주변 지역', avgDeposit: 350, avgRent: 50, source: 'loading' })
 
   useEffect(() => {
@@ -99,10 +109,19 @@ export default function ListingModal({ listing, onClose }) {
 
   const handleReportSubmit = async (e) => {
     e.preventDefault()
+    const reportData = {
+      listingId: listing.id,
+      title: listing.title,
+      reason: reportReason,
+      timestamp: new Date().toISOString()
+    }
+    const existingReports = JSON.parse(localStorage.getItem('onethree_fake_reports') || '[]')
+    localStorage.setItem('onethree_fake_reports', JSON.stringify([reportData, ...existingReports]))
+
     try {
       await createCloudInquiry({
         listing_id: String(listing.id),
-        listing_title: `[허위매물 신고] ${listing.title}`,
+        listing_title: `[허위매물/거래완료 신고] ${listing.title}`,
         agent_id: listing.agentId || 'admin',
         tenant_contact: '익명 신고자',
         preferred_date: '즉시 확인 요청',
@@ -111,8 +130,11 @@ export default function ListingModal({ listing, onClose }) {
     } catch {
       // 오프라인 폴백 허용
     }
+
     setReported(true)
     setReportOpen(false)
+    setToastMessage('🚨 허위매물 / 거래완료 신고가 성공적으로 접수되었습니다. (운영팀 검토 중)')
+    setTimeout(() => { setToastMessage('') }, 4000)
   }
 
   return (
@@ -153,15 +175,27 @@ export default function ListingModal({ listing, onClose }) {
                 </button>
               ))}
             </div>
-            <div className="flex bg-slate-900/80 p-0.5 rounded-lg text-xs font-bold text-white shrink-0">
-              {['KR', 'EN'].map((l) => (
-                <button key={l} onClick={() => setLang(l)} className={`px-2.5 py-1 rounded ${lang === l ? 'bg-teal-600' : 'text-slate-300'}`}>{l}</button>
+            <div className="flex flex-wrap bg-slate-900/90 p-1 rounded-lg text-xs font-bold text-white shrink-0 gap-0.5">
+              {LANGUAGES.map((item) => (
+                <button
+                  key={item.code}
+                  onClick={() => setLang(item.code)}
+                  className={`px-2 py-1 rounded text-[11px] ${lang === item.code ? 'bg-teal-600 text-white' : 'text-slate-300 hover:text-white'}`}
+                >
+                  {item.code}
+                </button>
               ))}
             </div>
           </div>
         </div>
 
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+          {toastMessage && (
+            <div className="bg-rose-600 text-white p-3 rounded-xl font-bold text-xs flex items-center justify-between shadow-lg animate-bounce">
+              <span>{toastMessage}</span>
+              <button onClick={() => setToastMessage('')} className="p-1 hover:bg-rose-700 rounded"><X size={14} /></button>
+            </div>
+          )}
           <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-4">
             <div>
               <div className="flex flex-wrap items-center gap-1.5 mb-1">
@@ -250,10 +284,18 @@ export default function ListingModal({ listing, onClose }) {
               </div>
 
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-1.5">
-                <h3 className="text-xs font-bold text-slate-500 uppercase">{lang === 'KR' ? '매물 상세 소개' : 'Property Description'}</h3>
+                <h3 className="text-xs font-bold text-slate-500 uppercase">매물 상세 소개 ({lang})</h3>
                 <p className="text-sm text-slate-700 leading-relaxed">
                   {lang === 'EN'
                     ? (listing.description_en || listing.description_kr || 'Clean, foreigner-friendly option with full appliances and ARC address registration support.')
+                    : lang === 'VN'
+                    ? (listing.description_vn || `[Bất động sản Đảm bảo] ${listing.title} Gần ga ${listing.subway || '역세권'}. Hỗ trợ đăng ký cư trú ARC.`)
+                    : lang === 'TH'
+                    ? (listing.description_th || `[ห้องพักรับรอง] ${listing.title} ใกล้สถานี ${listing.subway || '역세권'} รองรับการลงทะเบียน ARC.`)
+                    : lang === 'CN'
+                    ? (listing.description_cn || `[认证涉外房源] ${listing.title} 靠近地铁。支持 ARC 外国人居住登记。`)
+                    : lang === 'UZ'
+                    ? (listing.description_uz || `[Tasdiqlangan xonadon] ${listing.title}. ARC ro'yxatdan o'tish qo'llab-quvvatlanadi.`)
                     : (listing.description_kr || '채광이 좋고 역세권 접근성이 뛰어난 외국인 친화 매물입니다.')}
                 </p>
               </div>

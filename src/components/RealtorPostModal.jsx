@@ -39,19 +39,39 @@ function compressImageFallback(file, maxWidth = 1000) {
   })
 }
 
+const MULTI_TRANSLATIONS = {
+  en: (base, sub, addr) => `[Verified Expat Listing] ${base} Conveniently located near ${sub}. ARC address registration supported.${addr ? ` Located at ${addr}.` : ''}`,
+  vn: (base, sub, addr) => `[Bất động sản Đảm bảo] ${base} Gần ga ${sub}. Hỗ trợ đăng ký cư trú ARC.${addr ? ` Địa chỉ: ${addr}.` : ''}`,
+  th: (base, sub, addr) => `[ห้องพักรับรอง] ${base} ใกล้สถานี ${sub} รองรับการลงทะเบียน ARC.${addr ? ` ที่อยู่: ${addr}.` : ''}`,
+  cn: (base, sub, addr) => `[认证涉外房源] ${base} 靠近 ${sub} 地铁站。支持 ARC 外国人居住登记。${addr ? ` 地址：${addr}。` : ''}`,
+  uz: (base, sub, addr) => `[Tasdiqlangan xonadon] ${base} ${sub} yaqinida. ARC ro'yxatdan o'tish qo'llab-quvvatlanadi.${addr ? ` Manzil: ${addr}.` : ''}`
+}
+
 export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentInfo }) {
   const [f, setF] = useState({
     title: '', city: '서울', neighborhood: '마포구 연남동', subway: '홍대입구역 도보 4분',
     transType: '월세', roomType: '원룸', deposit: '1000', rent: '65', fee: '10',
     areaM2: '23.5', tags: ['English-Speaking Agent', 'ARC 전입신고'],
-    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.', descEn: ''
+    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.', descEn: '', descVn: '', descTh: '', descCn: '', descUz: ''
   })
   const [photos, setPhotos] = useState([])
   const [engAddr, setEngAddr] = useState('')
   const [addrLoading, setAddrLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [vipCode, setVipCode] = useState('')
+  const [isVip, setIsVip] = useState(false)
 
   if (!isOpen) return null
+
+  const handleVipVerify = () => {
+    const code = vipCode.trim().toUpperCase()
+    if (code === 'VIP2026' || code === 'ONETHREE2026') {
+      setIsVip(true)
+      alert('✓ VIP 인증 완료! 최대 20장 사진 업로드 권한이 활성화되었습니다.')
+    } else {
+      alert('유효하지 않은 인증코드입니다. (VIP2026 또는 ONETHREE2026)')
+    }
+  }
 
   const handleAddressLookup = async () => {
     if (!f.neighborhood.trim()) return
@@ -67,12 +87,16 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
     }
   }
 
-  const handleTranslate = () => {
+  const handleTranslateAll = () => {
     const base = f.descKr.trim() || 'Clean and sunny full-option room.'
-    const addrNote = engAddr ? ` Located at ${engAddr}.` : ''
+    const addr = engAddr || ''
     setF({
       ...f,
-      descEn: `[Verified Expat Listing] ${base} Conveniently located near ${f.subway}. ARC address registration supported.${addrNote}`
+      descEn: MULTI_TRANSLATIONS.en(base, f.subway, addr),
+      descVn: MULTI_TRANSLATIONS.vn(base, f.subway, addr),
+      descTh: MULTI_TRANSLATIONS.th(base, f.subway, addr),
+      descCn: MULTI_TRANSLATIONS.cn(base, f.subway, addr),
+      descUz: MULTI_TRANSLATIONS.uz(base, f.subway, addr)
     })
   }
 
@@ -84,6 +108,7 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
     const selectedFiles = Array.from(e.target.files || [])
     if (selectedFiles.length === 0) return
 
+    const maxLimit = isVip ? 20 : 8
     const added = selectedFiles.map((file, idx) => ({
       id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       url: URL.createObjectURL(file),
@@ -93,7 +118,11 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
 
     setPhotos((prev) => {
       const onlyReal = prev.filter((p) => !p.isSample)
-      return [...onlyReal, ...added].slice(0, 8)
+      const combined = [...onlyReal, ...added]
+      if (combined.length > maxLimit) {
+        alert(`일반 계정은 최대 8장까지 업로드 가능합니다. (VIP 인증 시 최대 20장)`)
+      }
+      return combined.slice(0, maxLimit)
     })
     e.target.value = ''
   }
@@ -136,7 +165,7 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
           if (!item.file) return item.url
           const publicUrl = await uploadListingImage(item.file)
           if (publicUrl) return publicUrl
-          return await compressImageFallback(item.file)
+          return item.url
         })
       )
 
@@ -164,7 +193,11 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
         lng: coords.lng + (Math.random() - 0.5) * 0.03,
         tags: f.tags,
         description_kr: f.descKr,
-        description_en: autoEn,
+        description_en: f.descEn || f.descKr,
+        description_vn: f.descVn,
+        description_th: f.descTh,
+        description_cn: f.descCn,
+        description_uz: f.descUz,
         image_url: storedImageField,
         agent_id: agentInfo?.id || 'realtor_one',
         agent_name: agentInfo?.name || `공인중개사 (${agentInfo?.id || 'OneThree'})`
