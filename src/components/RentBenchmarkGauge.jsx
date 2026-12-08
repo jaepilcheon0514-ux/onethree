@@ -1,5 +1,8 @@
 import React from 'react'
 import { Gauge, TrendingUp, TrendingDown } from 'lucide-react'
+const toUsd = (krwMan) => Math.round((Number(krwMan || 0) * 10000) / 1380)
+
+
 
 export default function RentBenchmarkGauge({ listing }) {
   if (!listing) return null
