@@ -96,7 +96,7 @@ export default function ListingCard({
         <div className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl shadow-sm border border-slate-100">
           <div className="flex flex-col">
             <span className="text-teal-900 font-extrabold text-lg leading-none">
-              {listing.deposit}만원
+              {listing.deposit} / {listing.monthly_rent}만원
             </span>
             <span className="text-[12px] text-slate-500 font-bold leading-none ml-1.5">
               (실제 월 납부액 {totalMonthlyRent}만)

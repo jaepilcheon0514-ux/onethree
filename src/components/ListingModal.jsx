@@ -21,6 +21,8 @@ const OPTION_ICONS = {
   '인덕션': Zap
 }
 
+const toUsd = (man) => Math.round((Number(man || 0) * 10000) / 1380)
+
 export default function ListingModal({ listing, onClose }) {
   const [imgIdx, setImgIdx] = useState(0)
   const [lang, setLang] = useState('KR')
