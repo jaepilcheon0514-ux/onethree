@@ -1,126 +1,99 @@
 import React from 'react'
-import { Gauge, TrendingUp, TrendingDown } from 'lucide-react'
+import { TrendingUp, TrendingDown } from 'lucide-react'
+
 const toUsd = (krwMan) => Math.round((Number(krwMan || 0) * 10000) / 1380)
 
+const REGION_CONFIG = {
+  '전국': { regionName: '전국 평균', avgRent: 45, avgDeposit: 380 },
+  '홍대': { regionName: '홍대·연남', avgRent: 55, avgDeposit: 280 },
+  '이태원': { regionName: '이태원·용산', avgRent: 60, avgDeposit: 350 },
+  '강남': { regionName: '강남·역삼', avgRent: 75, avgDeposit: 450 },
+  '성수': { regionName: '성수동', avgRent: 65, avgDeposit: 320 },
+  '송도': { regionName: '인천 송도', avgRent: 50, avgDeposit: 450 },
+  '영통': { regionName: '수원 영통', avgRent: 52, avgDeposit: 380 },
+  '해운대': { regionName: '부산 해운대', avgRent: 58, avgDeposit: 400 },
+  '서면': { regionName: '부산 서면', avgRent: 55, avgDeposit: 360 },
+  '서구': { regionName: '대구 서구', avgRent: 38, avgDeposit: 280 },
+  '경북대': { regionName: '대구 북구(경북대)', avgRent: 42, avgDeposit: 300 },
+  '계명대': { regionName: '대구 달서구(계명대)', avgRent: 44, avgDeposit: 320 },
+  '반월당': { regionName: '대구 중구(반월당)', avgRent: 50, avgDeposit: 380 },
+  '유성': { regionName: '대전 유성구', avgRent: 42, avgDeposit: 280 },
+  '제주': { regionName: '제주 연동', avgRent: 48, avgDeposit: 350 }
+}
 
+function matchRegionConfig(listing, market) {
+  if (market && Number(market.avgRent) > 0 && market.source !== 'loading') {
+    return {
+      regionName: market.regionName || listing?.district || listing?.city || '주변 지역',
+      avgRent: Number(market.avgRent),
+      avgDeposit: Number(market.avgDeposit || 350)
+    }
+  }
+  const haystack = `${listing?.city || ''} ${listing?.district || ''} ${listing?.neighborhood || ''} ${listing?.subway || ''}`
+  const matchedKey = Object.keys(REGION_CONFIG).find((key) => key !== '전국' && haystack.includes(key))
+  return REGION_CONFIG[matchedKey || '전국']
+}
 
-export default function RentBenchmarkGauge({ listing }) {
+export default function RentBenchmarkGauge({ listing, market }) {
   if (!listing) return null
 
-  const city = (listing.city || '').replace('시', '').replace('군', '') || '전체'
-
-  const districtName = (listing.district || listing.neighborhood || '주변') + (city.includes('서울') ? '' : '시')
-
-  // regionName: 도시명 또는 구명 (예: "대구 서구", "서울 강남")
-  const regionName = districtName.replace(/동 | 로 | 가|^서울/g, '').trim() || '전국 평균'
-
-  // 지역별 평균 시세 데이터 (KOREA_DISTRICTS 기준)
-  const marketData = {
-    regionName: '전국 평균',
-    avgRent: 45, // 만원 기준 (2026 년 기준 중가 기준점)
-    avgDeposit: 380
-  }
-
-  // 지역 키워드로 평균 시세 매핑 (동적 데이터 로딩)
-  const districtKey = city.includes('서울') ? 'seoul-hongdae' : 
-                      city === '인천' || city.includes('송도') ? 'incheon-sendoo' :
-                      city === '경기' ? 'suwon-yeongtong' :
-                      city === '부산' && (districtName.includes('해운대') || districtName.includes('서면')) ? 'busan-haundae' :
-                      city === '대구' && districtName.includes('서구') ? 'daegu-seo-gu' :
-                      city === '대구' && districtName.includes('북구') ? 'daegu-buk-gu' :
-                      city === '대구' && districtName.includes('중구') ? 'daegu-jung-gu' :
-                      city === '대전' ? 'daejeon-yuseong' :
-                      city === '제주' ? 'jeju-yeondong' : 'seoul-hongdae'
-
-  const regionConfig = {
-    '전국': { avgRent: 45, avgDeposit: 380 },
-    '강남': { avgRent: 70, avgDeposit: 400 },
-    '이태원': { avgRent: 60, avgDeposit: 350 },
-    '성수동': { avgRent: 65, avgDeposit: 320 },
-    '홍대/연남': { avgRent: 55, avgDeposit: 280 },
-    '송도국제도시': { avgRent: 50, avgDeposit: 450 },
-    '영통': { avgRent: 52, avgDeposit: 380 },
-    '해운대': { avgRent: 58, avgDeposit: 400 },
-    '서면': { avgRent: 55, avgDeposit: 360 },
-    '대구 (원대·비산)': { avgRent: 40, avgDeposit: 300 },
-    '대구 (경북대)': { avgRent: 45, avgDeposit: 320 },
-    '대구 (반월당)': { avgRent: 50, avgDeposit: 380 },
-    '유성구': { avgRent: 42, avgDeposit: 280 },
-    '연동': { avgRent: 48, avgDeposit: 350 }
-  }
-
-  const config = regionConfig[regionName] || regionConfig['전국']
-
+  const config = matchRegionConfig(listing, market)
   const currentRent = Number(listing.monthly_rent || 0)
-  
   const rentDiff = currentRent - config.avgRent
-  
   const isCheaper = rentDiff <= 0
-  
-  // 게이지 바: 평균을 기준으로 현재 가격이 어디에 위치하는지 (현재 < 평균 = 왼쪽, 현재 > 평균 = 오른쪽)
-  const maxScale = Math.max(config.avgRent * 1.6, 80)
-  const gaugeWidth = `${Math.min(100, Math.max(5, Math.round((currentRent / maxScale) * 100)))}%`
-  
-  // 게이지 색상: 현재 가격이 평균보다 낮으면 teal (우대), 높으면 amber/rose
-  const barColorClass = isCheaper ? 'bg-teal-600' : 'bg-amber-500'
-  const indicatorLabel = isCheaper ? <TrendingUp size={12} className="text-teal-800" /> : <TrendingDown size={12} className="text-amber-700" />
-  const labelText = isCheaper 
-    ? `↓ ${config.avgRent}만원 기준 ${rentDiff > 0 ? Math.abs(rentDiff) : -Math.round(rentDiff)}만원 절약`
-    : `↑ ${config.avgRent}만원 기준 +${Math.round(rentDiff)}만원`
-  
-  // 문구: 월세 절약 또는 추가 비용 표시 (만약 현재 가격이 평균보다 낮으면 우대, 높으면 비쌈)
-  const savings = isCheaper ? Math.abs(rentDiff * 10000) : null
-  const extraCost = !isCheaper ? rentDiff * 10000 : null
+
+  const maxScale = Math.max(config.avgRent * 1.8, currentRent * 1.15, 90)
+  const currentPct = Math.min(96, Math.max(6, Math.round((currentRent / maxScale) * 100)))
+  const avgPct = Math.min(90, Math.max(15, Math.round((config.avgRent / maxScale) * 100)))
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold">
         <span className="text-slate-700">
-          동네 평균 시세 비교 기준: {config.regionName} 평균 {config.avgDeposit}/{config.avgRent}만원
+          동네 평균 시세 비교: {config.regionName} 평균 {config.avgDeposit}/{config.avgRent}만원
         </span>
-        <span className={isCheaper ? 'text-teal-700' : 'text-amber-600'}>
-          이 매물 {currentRent}만원{rentDiff !== 0 && (isCheaper ? ` (${toUsd(config.avgRent - currentRent)}$ 절약)` : ` (+${toUsd(rentDiff)}$)`)}`
+        <span className={`inline-flex items-center gap-1 ${isCheaper ? 'text-teal-700' : 'text-amber-600'}`}>
+          {isCheaper ? <TrendingDown size={13} /> : <TrendingUp size={13} />}
+          이 매물 {currentRent}만원
+          {rentDiff !== 0 && (
+            isCheaper
+              ? ` (${Math.abs(rentDiff)}만원 / ~$${toUsd(Math.abs(rentDiff))} 절약)`
+              : ` (+${rentDiff}만원 / +$${toUsd(rentDiff)})`
+          )}
         </span>
       </div>
 
-      {/* 게이지 바 컨테이너 */}
       <div className="relative w-full h-4 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
-        {/* 최저가 ~ 평균시세 영역 (회색) */}
-        <div 
-          className="absolute left-0 top-0 h-full bg-slate-300/60 transition-all duration-500" 
-          style={{ width: `${(config.avgDeposit / maxScale) * 100}%` }} 
+        <div
+          className="absolute left-0 top-0 h-full bg-slate-200/80 transition-all duration-500"
+          style={{ width: `${avgPct}%` }}
         />
-        
-        {/* 평균 시세 ~ 최고가 영역 (적색 계열) */}
-        <div 
-          className="absolute top-0 left-[25%] h-full bg-rose-300/60 transition-all duration-500"
-          style={{ width: `${(maxScale - config.avgDeposit) / maxScale * 100}%` }} 
+        <div
+          className={`absolute top-0 left-0 h-full rounded-full shadow-sm transition-all duration-500 ${
+            isCheaper ? 'bg-teal-600/85' : 'bg-amber-500/85'
+          }`}
+          style={{ width: `${currentPct}%` }}
         />
-        
-        {/* 현재 매물 위치 표시 (teal 색) */}
-        <div 
-          className="absolute top-0 h-full bg-teal-600/80 rounded-full shadow-md transition-all duration-500"
-          style={{ width: gaugeWidth }}
-        />
-        
-        {/* 현재 매물 위치에 흰색 수직선 표시 */}
-        <div 
-          className="absolute top-0 bottom-0 w-0.5 bg-white/70 shadow-lg transition-all duration-500"
-          style={{ left: `${parseFloat(gaugeWidth)}%` }} 
+        <div
+          className="absolute top-0 bottom-0 w-0.5 bg-slate-700 z-10"
+          style={{ left: `${avgPct}%` }}
+          title={`지역 평균 ${config.avgRent}만원`}
         />
       </div>
 
-      {/* 게이지 하단 레이블 */}
       <div className="flex justify-between text-[11px] text-slate-400">
         <span>저렴함</span>
-        <span className="font-bold text-teal-700">현재: {currentRent}만원</span>
-        <span>비쌈</span>
+        <span className="font-bold text-slate-600">평균 {config.avgRent}만 · 현재 {currentRent}만</span>
+        <span>높음</span>
       </div>
 
-      {/* 문구 (cheaper/higher) */}
-      {isCheaper && currentRent > 0 && (
-        <p className="text-[11px] font-bold text-teal-600 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 inline-block">
-          ✓ 동네 평균보다 월 {Math.abs(rentDiff)}만원 ({toUsd(Math.abs(rentDiff))} $) 저렴해요!
+      {isCheaper && currentRent > 0 ? (
+        <p className="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded border border-teal-200 inline-block">
+          ✓ 동네 평균보다 월 {Math.abs(rentDiff)}만원 (~${toUsd(Math.abs(rentDiff))}) 저렴해요!
+        </p>
+      ) : (
+        <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded border border-amber-200 inline-block">
+          주변 평균 대비 +{Math.abs(rentDiff)}만원 수준 (신축·역세권·풀옵션 여부 확인 권장)
         </p>
       )}
     </div>

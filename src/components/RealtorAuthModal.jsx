@@ -96,7 +96,7 @@ export default function RealtorAuthModal({ isOpen, onClose, onLoginSuccess }) {
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1 flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
               <span>공인중개사 인증코드</span>
               <span className="text-[11px] text-teal-600 font-normal">코드: ONETHREE2026 / 1234</span>
             </label>

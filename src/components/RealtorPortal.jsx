@@ -435,7 +435,7 @@ export default function RealtorPortal({
             ) : (
               <div className="divide-y divide-slate-100">
                 {inquiries.map((inq) => {
-                  const isReport = String(inq.listing_title || '').startsWith('[허위매물 신고]')
+                  const isReport = String(inq.listing_title || '').startsWith('[허위매물')
                   return (
                     <div key={inq.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70">
                       <div className="space-y-1">
@@ -564,7 +564,7 @@ export default function RealtorPortal({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="font-bold text-slate-700 block mb-1">지하철역</label>
                 <input value={f.subway} onChange={(e) => setF({ ...f, subway: e.target.value })} className="w-full p-2.5 border rounded-lg" />
@@ -583,7 +583,7 @@ export default function RealtorPortal({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="font-bold text-slate-700 block mb-1">보증금(만원)</label>
                 <input type="number" value={f.deposit} onChange={(e) => setF({ ...f, deposit: e.target.value })} className="w-full p-2.5 border rounded-lg" />
@@ -663,7 +663,7 @@ export default function RealtorPortal({
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <label className="h-20 rounded-lg border-2 border-dashed border-teal-500/60 bg-white hover:bg-teal-50 flex flex-col items-center justify-center cursor-pointer text-teal-800">
                   <ImagePlus size={18} />
                   <span className="text-[11px] font-bold mt-1">사진 추가</span>

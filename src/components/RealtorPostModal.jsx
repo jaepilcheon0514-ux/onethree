@@ -77,9 +77,16 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
     if (!f.neighborhood.trim()) return
     setAddrLoading(true)
     try {
-      const res = await fetch(`/api/address?keyword=${encodeURIComponent(`${f.city} ${f.neighborhood}`)}`)
+      const q = encodeURIComponent(`${f.city} ${f.neighborhood}`)
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${q}&accept-language=en`, {
+        headers: { 'User-Agent': 'OneThree-Real Estate/1.0' }
+      })
       const data = await res.json()
-      if (data.roadAddr) setEngAddr(data.roadAddr)
+      if (data && data.length > 0) {
+        setEngAddr(data[0].display_name)
+      } else {
+        setEngAddr(`${f.neighborhood}, ${f.city}, South Korea`)
+      }
     } catch {
       setEngAddr(`${f.neighborhood}, ${f.city}, South Korea`)
     } finally {
@@ -193,7 +200,7 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
         lng: coords.lng + (Math.random() - 0.5) * 0.03,
         tags: f.tags,
         description_kr: f.descKr,
-        description_en: f.descEn || f.descKr,
+        description_en: autoEn,
         description_vn: f.descVn,
         description_th: f.descTh,
         description_cn: f.descCn,
@@ -249,7 +256,7 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <label className="font-bold text-slate-700 block mb-1">지하철역</label>
               <input value={f.subway} onChange={(e) => setF({ ...f, subway: e.target.value })} className="w-full p-2 border rounded-lg" />
@@ -268,7 +275,7 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <label className="font-bold text-slate-700 block mb-1">보증금(만원)</label>
               <input type="number" value={f.deposit} onChange={(e) => setF({ ...f, deposit: e.target.value })} className="w-full p-2 border rounded-lg" />
@@ -306,7 +313,7 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <label className="h-20 rounded-lg border-2 border-dashed border-teal-500/60 bg-white hover:bg-teal-50/50 flex flex-col items-center justify-center cursor-pointer text-teal-800 transition">
                 <ImagePlus size={18} />
                 <span className="text-[11px] font-bold mt-1">사진 추가</span>
@@ -354,7 +361,7 @@ export default function RealtorPostModal({ isOpen, onClose, onAddListing, agentI
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="font-bold text-slate-700">매물 설명 (한국어 & 영문 자동 번역)</label>
-              <button type="button" onClick={handleTranslate} className="text-teal-700 font-bold flex items-center gap-1 text-[11px] bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+              <button type="button" onClick={handleTranslateAll} className="text-teal-700 font-bold flex items-center gap-1 text-[11px] bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
                 <Sparkles size={12} /> AI 한·영 자동 번역
               </button>
             </div>

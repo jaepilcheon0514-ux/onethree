@@ -1,18 +1,20 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft } from 'lucide-react'
+import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft, BookOpen } from 'lucide-react'
 import { KOREA_LISTINGS } from './data/koreaListings'
 import { fetchCloudListings } from './lib/supabase'
 import KoreaMap from './components/KoreaMap'
-import FilterBar from './components/FilterBar'
+import FilterBar, { HUB_FILTERS } from './components/FilterBar'
 import RealtorPortal from './components/RealtorPortal'
 import ListingModal from './components/ListingModal'
 import ListingCard from './components/ListingCard'
 import CompareModal from './components/CompareModal'
 import ExpatGuideModal from './components/ExpatGuideModal'
+import AboutPage from './pages/about/page'
 
 const AGENT_KEY = 'onethree_realtor_session'
 const WISH_KEY = 'onethree_wishlist'
 const RECENT_KEY = 'onethree_recent_viewed'
+const LANGUAGES = ['KR', 'EN', 'VN', 'TH', 'CN', 'UZ']
 
 const DEFAULT_FILTERS = {
   city: '전체',
@@ -20,7 +22,8 @@ const DEFAULT_FILTERS = {
   transType: '전체',
   roomType: '전체',
   maxRent: 200,
-  expatTags: []
+  expatTags: [],
+  hub: ''
 }
 
 const REGION_CITIES = {
@@ -37,37 +40,48 @@ const BASE_LISTINGS = KOREA_LISTINGS.map((item) => ({
   title: item.title || `[${item.district}] ${item.neighborhood} ${item.roomCount || ''}`.trim()
 }))
 
+function readStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
 export default function App() {
   const [page, setPage] = useState('tenant')
   const [lang, setLang] = useState('KR')
-  const [agent, setAgent] = useState(() => JSON.parse(localStorage.getItem(AGENT_KEY) || 'null'))
+  const [agent, setAgent] = useState(() => readStorage(AGENT_KEY, null))
   const [cloudListings, setCloudListings] = useState([])
   const [cloudConnected, setCloudConnected] = useState(false)
-
-  const [wishlist, setWishlist] = useState(() => JSON.parse(localStorage.getItem(WISH_KEY) || '[]'))
+  const [wishlist, setWishlist] = useState(() => {
+    const saved = readStorage(WISH_KEY, [])
+    return Array.isArray(saved) ? saved : []
+  })
   const [wishlistOnly, setWishlistOnly] = useState(false)
-
-  const [recentIds, setRecentIds] = useState(() => JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'))
+  const [recentIds, setRecentIds] = useState(() => {
+    const saved = readStorage(RECENT_KEY, [])
+    return Array.isArray(saved) ? saved : []
+  })
   const [recentOnly, setRecentOnly] = useState(false)
-
   const [compareIds, setCompareIds] = useState([])
   const [compareOpen, setCompareOpen] = useState(false)
-
+  const [guideOpen, setGuideOpen] = useState(false)
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [sortBy, setSortBy] = useState('newest')
   const [selectedRegion, setSelectedRegion] = useState('all')
   const [selectedListing, setSelectedListing] = useState(null)
   const [highlightedId, setHighlightedId] = useState(null)
   const [mobileView, setMobileView] = useState('list')
-  const [selecting, setSelecting] = useState(false)
 
   const loadCloudData = async () => {
     try {
       const rows = await fetchCloudListings()
-      setCloudListings(rows)
+      setCloudListings(Array.isArray(rows) ? rows : [])
       setCloudConnected(true)
     } catch (err) {
-      console.error('Supabase fetch error:', err.message)
+      console.error('Supabase fetch error:', err?.message)
       setCloudConnected(false)
     }
   }
@@ -80,14 +94,28 @@ export default function App() {
 
   const filteredListings = useMemo(() => {
     const filtered = allListings.filter((item) => {
+      if (!item) return false
       if (wishlistOnly && !wishlist.includes(item.id)) return false
       if (recentOnly && !recentIds.includes(item.id)) return false
+
       if (selectedRegion !== 'all') {
         const cities = REGION_CITIES[selectedRegion] || []
         if (!cities.some((c) => (item.city || '').includes(c))) return false
       }
+
       if (filters.city !== '전체' && !(item.city || '').includes(filters.city)) return false
+
+      if (filters.hub) {
+        const hubConfig = HUB_FILTERS.find((h) => h.id === filters.hub)
+        if (hubConfig) {
+          const hubBlob = `${item.title || ''} ${item.city || ''} ${item.district || ''} ${item.neighborhood || ''} ${item.subway || ''}`.toLowerCase()
+          const matchedHub = hubConfig.keywords.some((kw) => hubBlob.includes(kw.toLowerCase()))
+          if (!matchedHub) return false
+        }
+      }
+
       if (filters.transType !== '전체' && (item.transaction_type || item.transType) !== filters.transType) return false
+
       if (filters.roomType !== '전체') {
         const r = item.roomCount || item.roomType || ''
         const p = item.property_type || ''
@@ -98,13 +126,16 @@ export default function App() {
           (filters.roomType === '아파트' && p === 'Apartment')
         if (!matchRoom) return false
       }
-      if (Number(item.monthly_rent || 0) > Number(filters.maxRent || 200)) return false
-      if (filters.keyword.trim()) {
-        const q = filters.keyword.toLowerCase()
-        const blob = `${item.title} ${item.city} ${item.district} ${item.neighborhood} ${item.subway}`.toLowerCase()
+
+      if (Number(item.monthly_rent || 0) > Number(filters.maxRent ?? 200)) return false
+
+      if ((filters.keyword || '').trim()) {
+        const q = filters.keyword.trim().toLowerCase()
+        const blob = `${item.title || ''} ${item.city || ''} ${item.district || ''} ${item.neighborhood || ''} ${item.subway || ''}`.toLowerCase()
         if (!blob.includes(q)) return false
       }
-      if (filters.expatTags.length > 0) {
+
+      if (Array.isArray(filters.expatTags) && filters.expatTags.length > 0) {
         const tagText = `${(item.tags || []).join(' ')} ${item.expat_tags || ''} ${item.transaction_type || ''}`.toLowerCase()
         const hasAll = filters.expatTags.every((chip) =>
           chip === 'Short-Term'
@@ -113,11 +144,18 @@ export default function App() {
         )
         if (!hasAll) return false
       }
+
       return true
     })
 
     const sorted = [...filtered]
-    if (sortBy === 'rentAsc') {
+    if (sortBy === 'totalCostAsc') {
+      sorted.sort(
+        (a, b) =>
+          Number(a.monthly_rent || 0) + Number(a.maintenance_fee || 0) -
+          (Number(b.monthly_rent || 0) + Number(b.maintenance_fee || 0))
+      )
+    } else if (sortBy === 'rentAsc') {
       sorted.sort((a, b) => Number(a.monthly_rent || 0) - Number(b.monthly_rent || 0))
     } else if (sortBy === 'depositAsc') {
       sorted.sort((a, b) => Number(a.deposit || 0) - Number(b.deposit || 0))
@@ -133,18 +171,13 @@ export default function App() {
   )
 
   const handleOpenListing = (listing) => {
+    if (!listing) return
     setSelectedListing(listing)
-    setSelecting(true)
-    if (listing?.id) {
+    if (listing.id) {
       const next = [listing.id, ...recentIds.filter((id) => id !== listing.id)].slice(0, 15)
       setRecentIds(next)
       localStorage.setItem(RECENT_KEY, JSON.stringify(next))
     }
-  }
-
-  const handleExpatGuideClick = () => {
-    setSelecting(false)
-    setSelectedListing(null)
   }
 
   const handleToggleCompare = (id) => {
@@ -159,13 +192,15 @@ export default function App() {
   }
 
   const handleSetFilters = (next) => {
-    if (next.city !== filters.city) setSelectedRegion('all')
+    if (next.city !== filters.city || next.hub !== filters.hub) {
+      setSelectedRegion('all')
+    }
     setFilters(next)
   }
 
   const handleSelectRegion = (reg) => {
     setSelectedRegion(reg)
-    setFilters((prev) => ({ ...prev, city: '전체' }))
+    setFilters((prev) => ({ ...prev, city: '전체', hub: '' }))
   }
 
   const handleReset = () => {
@@ -194,29 +229,70 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden">
-      <header className="bg-teal-900 text-white px-4 py-3 shadow-md z-40">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => { setPage('tenant'); handleReset() }}>
-            <Home className="text-teal-300" size={24} />
+      <header className="bg-teal-900 text-white px-3 sm:px-4 py-3 shadow-md z-40">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex items-center gap-2 cursor-pointer"
+            onClick={() => { setPage('tenant'); handleReset() }}
+          >
+            <Home className="text-teal-300 shrink-0" size={24} />
             <span className="text-lg font-extrabold tracking-tight">OneThree</span>
-            <span className={`hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-semibold ${cloudConnected ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40' : 'bg-teal-800 text-teal-200'}`}>
-              <Cloud size={11} /> {cloudConnected ? 'Cloud DB Live' : 'Connecting...'}
+            <span
+              className={`hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-semibold ${
+                cloudConnected
+                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
+                  : 'bg-teal-800 text-teal-200'
+              }`}
+            >
+              <Cloud size={11} /> {cloudConnected ? 'Cloud DB Live' : 'Offline Fallback'}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {page === 'tenant' && (
-              <div className="flex bg-teal-950/60 p-0.5 rounded-lg text-xs font-bold border border-teal-700">
-                {['KR', 'EN'].map((l) => (
-                  <button key={l} onClick={() => setLang(l)} className={`px-2.5 py-1 rounded ${lang === l ? 'bg-teal-500 text-white' : 'text-teal-200'}`}>
-                    {l}
-                  </button>
-                ))}
-              </div>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {page !== 'realtor' && (
+              <>
+                <div className="flex items-center bg-teal-950/60 p-0.5 rounded-lg text-[11px] font-bold border border-teal-700">
+                  {LANGUAGES.map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => setLang(l)}
+                      className={`px-2 py-1 rounded transition ${
+                        lang === l ? 'bg-teal-500 text-white' : 'text-teal-200 hover:text-white'
+                      }`}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setGuideOpen(true)}
+                  className="flex items-center gap-1 font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg bg-teal-800 hover:bg-teal-700 text-teal-100 border border-teal-600 transition"
+                >
+                  <BookOpen size={14} className="text-amber-300" />
+                  <span className="hidden sm:inline">{lang === 'EN' ? 'Expat Guide' : '정착 가이드'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => { setPage(page === 'about' ? 'tenant' : 'about'); handleReset() }}
+                  className={`flex items-center gap-1 font-extrabold text-xs px-2.5 sm:px-3 py-2 rounded-lg shadow transition ${
+                    page === 'about'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-slate-700 hover:bg-slate-600 text-white'
+                  }`}
+                >
+                  <ShieldCheck size={14} className="text-teal-300" />
+                  <span>{lang === 'EN' ? 'About' : '소개/인증'}</span>
+                </button>
+              </>
             )}
 
             {page === 'realtor' ? (
               <button
+                type="button"
                 onClick={() => setPage('tenant')}
                 className="flex items-center gap-1.5 bg-white text-teal-900 hover:bg-teal-50 font-extrabold text-xs px-3.5 py-2 rounded-lg shadow transition"
               >
@@ -224,8 +300,13 @@ export default function App() {
               </button>
             ) : (
               <button
+                type="button"
                 onClick={() => setPage('realtor')}
-                className={`flex items-center gap-1.5 font-extrabold text-xs px-3.5 py-2 rounded-lg shadow transition ${agent ? 'bg-amber-500 hover:bg-amber-600 text-slate-950' : 'bg-white text-teal-900 hover:bg-teal-50'}`}
+                className={`flex items-center gap-1.5 font-extrabold text-xs px-3 py-2 rounded-lg shadow transition ${
+                  agent
+                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                    : 'bg-white text-teal-900 hover:bg-teal-50'
+                }`}
               >
                 {agent ? <LayoutDashboard size={15} /> : <ShieldCheck size={15} className="text-teal-700" />}
                 {agent ? '공인중개사 관리자 센터' : '공인중개사 로그인'}
@@ -246,85 +327,128 @@ export default function App() {
         />
       ) : (
         <>
-          <FilterBar
-            filters={filters}
-            setFilters={handleSetFilters}
-            wishlistOnly={wishlistOnly}
-            setWishlistOnly={setWishlistOnly}
-            wishlistCount={wishlist.length}
-            recentOnly={recentOnly}
-            setRecentOnly={setRecentOnly}
-            recentCount={recentIds.length}
-            compareCount={compareIds.length}
-            onOpenCompare={() => setCompareOpen(true)}
-            sortBy={sortBy}
-            setSortBy={setSortBy}
-            onReset={handleReset}
-            lang={lang}
-          />
-
-          <main className="flex-1 max-w-7xl w-full mx-auto lg:grid lg:grid-cols-12 gap-4 p-3 lg:p-4">
-            <section className={`${mobileView === 'list' ? 'block' : 'hidden'} lg:block lg:col-span-5 lg:h-[calc(100vh-175px)] lg:overflow-y-auto pr-1 space-y-3`}>
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-sm font-extrabold text-slate-800">
-                  {lang === 'EN' ? `Verified Listings (${filteredListings.length})` : `전국 추천 매물 (${filteredListings.length}건)`}
-                </h2>
-                {cloudListings.length > 0 && (
-                  <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                    실시간 중개사 매물 {cloudListings.length}건
-                  </span>
-                )}
-              </div>
-
-              {filteredListings.length === 0 ? (
-                <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-sm space-y-2">
-                  <p>{lang === 'EN' ? 'No matching properties found.' : '조건에 맞는 매물이 없습니다.'}</p>
-                  <button onClick={handleReset} className="text-xs font-bold text-teal-700 underline">필터 초기화</button>
-                </div>
+          <div className="flex-1 max-w-7xl w-full mx-auto lg:grid lg:grid-cols-12 gap-4 p-3 lg:p-4 min-w-0">
+            <section
+              className={`${
+                mobileView === 'list' ? 'block' : 'hidden'
+              } lg:block lg:col-span-5 lg:h-[calc(100vh-112px)] lg:overflow-y-auto lg:pr-1 space-y-3 min-w-0`}
+            >
+              {page === 'about' ? (
+                <AboutPage
+                  lang={lang}
+                  resetFilters={handleReset}
+                  onBack={() => setPage('tenant')}
+                />
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pb-16 lg:pb-4">
-                  {filteredListings.map((item) => (
-                    <ListingCard
-                      key={item.id}
-                      listing={item}
-                      onSelect={() => handleOpenListing(item)}
-                      onExpatGuideClick={handleExpatGuideClick}
-                      isWishlisted={wishlist.includes(item.id)}
-                      onToggleWishlist={toggleWishlist}
-                      isCompared={compareIds.includes(item.id)}
-                      onToggleCompare={handleToggleCompare}
-                      isHighlighted={highlightedId === item.id}
-                      onHover={setHighlightedId}
-                    />
-                  ))}
-                </div>
+                <>
+                  <FilterBar
+                    filters={filters}
+                    setFilters={handleSetFilters}
+                    wishlistOnly={wishlistOnly}
+                    setWishlistOnly={setWishlistOnly}
+                    wishlistCount={wishlist.length}
+                    recentOnly={recentOnly}
+                    setRecentOnly={setRecentOnly}
+                    recentCount={recentIds.length}
+                    compareCount={compareIds.length}
+                    onOpenCompare={() => setCompareOpen(true)}
+                    sortBy={sortBy}
+                    setSortBy={setSortBy}
+                    onReset={handleReset}
+                    lang={lang}
+                  />
+
+                  <div className="flex items-center justify-between px-1">
+                    <h2 className="text-sm font-extrabold text-slate-800">
+                      {lang === 'EN'
+                        ? `Verified Listings (${filteredListings.length})`
+                        : `전국 추천 매물 (${filteredListings.length}건)`}
+                    </h2>
+                    {cloudListings.length > 0 && (
+                      <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                        실시간 중개사 매물 {cloudListings.length}건
+                      </span>
+                    )}
+                  </div>
+
+                  {filteredListings.length === 0 ? (
+                    <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-sm space-y-2">
+                      <p>{lang === 'EN' ? 'No matching properties found.' : '조건에 맞는 매물이 없습니다.'}</p>
+                      <button
+                        type="button"
+                        onClick={handleReset}
+                        className="text-xs font-bold text-teal-700 underline min-h-[36px] px-3"
+                      >
+                        필터 초기화
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pb-24 lg:pb-4">
+                      {filteredListings.map((item) => (
+                        <ListingCard
+                          key={item.id}
+                          listing={item}
+                          onSelect={() => handleOpenListing(item)}
+                          isWishlisted={wishlist.includes(item.id)}
+                          onToggleWishlist={toggleWishlist}
+                          isCompared={compareIds.includes(item.id)}
+                          onToggleCompare={handleToggleCompare}
+                          isHighlighted={highlightedId === item.id}
+                          onHover={setHighlightedId}
+                          lang={lang}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </section>
 
-            <section className={`${mobileView === 'map' ? 'block h-[calc(100vh-185px)]' : 'hidden'} lg:block lg:col-span-7 lg:h-[calc(100vh-175px)] lg:sticky lg:top-28`}>
+            <section
+              className={`${
+                mobileView === 'map' ? 'block h-[calc(100vh-140px)]' : 'hidden'
+              } lg:block lg:col-span-7 lg:h-[calc(100vh-112px)] lg:sticky lg:top-4 min-w-0`}
+            >
               <KoreaMap
                 listings={filteredListings}
                 selectedRegion={selectedRegion}
                 onSelectRegion={handleSelectRegion}
                 onSelectListing={handleOpenListing}
                 highlightedId={highlightedId}
+                onHoverListing={setHighlightedId}
                 lang={lang}
               />
             </section>
-          </main>
+          </div>
 
           <div className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
             <button
+              type="button"
               onClick={() => setMobileView(mobileView === 'list' ? 'map' : 'list')}
-              className="bg-slate-900 text-white px-5 py-3 rounded-full shadow-xl font-bold text-xs flex items-center gap-2 border border-slate-700"
+              className="min-h-[44px] bg-slate-900 hover:bg-slate-800 text-white px-5 py-3 rounded-full shadow-xl font-bold text-xs flex items-center gap-2 border border-slate-700"
             >
-              {mobileView === 'list' ? <> 지도 보기</> : <><List size={16} className="text-teal-400" /> 목록 보기</>}
+              {mobileView === 'list' ? (
+                <>
+                  <Map size={16} className="text-teal-400" /> 🗺️ 지도 보기
+                </>
+              ) : (
+                <>
+                  <List size={16} className="text-teal-400" /> 📋 목록 보기
+                </>
+              )}
             </button>
           </div>
         </>
       )}
 
-      {selectedListing && <ListingModal listing={selectedListing} onClose={() => setSelectedListing(null)} />}
+      {selectedListing && (
+        <ListingModal
+          listing={selectedListing}
+          initialLang={lang}
+          onClose={() => setSelectedListing(null)}
+        />
+      )}
+
       {compareOpen && (
         <CompareModal
           items={compareItems}
@@ -333,6 +457,8 @@ export default function App() {
           onSelectListing={handleOpenListing}
         />
       )}
+
+      <ExpatGuideModal isOpen={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   )
 }
