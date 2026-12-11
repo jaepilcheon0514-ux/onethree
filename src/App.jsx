@@ -72,7 +72,7 @@ export default function App() {
   const [sortBy, setSortBy] = useState('newest')
   const [selectedRegion, setSelectedRegion] = useState('all')
   const [selectedListing, setSelectedListing] = useState(null)
-  const [highlightedId, setHighlightedId] = useState(null)
+  const [hoveredListingId, setHoveredListingId] = useState(null)
   const [mobileView, setMobileView] = useState('list')
 
   const loadCloudData = async () => {
@@ -137,11 +137,13 @@ export default function App() {
 
       if (Array.isArray(filters.expatTags) && filters.expatTags.length > 0) {
         const tagText = `${(item.tags || []).join(' ')} ${item.expat_tags || ''} ${item.transaction_type || ''}`.toLowerCase()
-        const hasAll = filters.expatTags.every((chip) =>
-          chip === 'Short-Term'
-            ? tagText.includes('short') || tagText.includes('단기')
-            : tagText.includes(chip.toLowerCase())
-        )
+        const hasAll = filters.expatTags.every((chip) => {
+          if (chip === 'Short-Term') return tagText.includes('short') || tagText.includes('단기')
+          if (chip === 'No Guarantor') {
+            return tagText.includes('무보증') || tagText.includes('no guarantor') || Number(item.deposit || 0) <= 200
+          }
+          return tagText.includes(chip.toLowerCase())
+        })
         if (!hasAll) return false
       }
 
@@ -227,16 +229,19 @@ export default function App() {
     localStorage.removeItem(AGENT_KEY)
   }
 
+  const isEn = lang !== 'KR'
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden">
-      <header className="bg-teal-900 text-white px-3 sm:px-4 py-3 shadow-md z-40">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      {/* Slim Top Header (h-14 on desktop) */}
+      <header className="bg-teal-900 text-white px-3 sm:px-4 h-auto min-h-[56px] lg:h-14 flex items-center shadow-md z-40 shrink-0 py-2 lg:py-0">
+        <div className="w-full flex flex-wrap items-center justify-between gap-2">
           <div
             className="flex items-center gap-2 cursor-pointer"
             onClick={() => { setPage('tenant'); handleReset() }}
           >
-            <Home className="text-teal-300 shrink-0" size={24} />
-            <span className="text-lg font-extrabold tracking-tight">OneThree</span>
+            <Home className="text-teal-300 shrink-0" size={22} />
+            <span className="text-base sm:text-lg font-extrabold tracking-tight">OneThree</span>
             <span
               className={`hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-semibold ${
                 cloudConnected
@@ -244,11 +249,11 @@ export default function App() {
                   : 'bg-teal-800 text-teal-200'
               }`}
             >
-              <Cloud size={11} /> {cloudConnected ? 'Cloud DB Live' : 'Offline Fallback'}
+              <Cloud size={11} /> {cloudConnected ? 'Cloud Live' : 'Offline Fallback'}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {page !== 'realtor' && (
               <>
                 <div className="flex items-center bg-teal-950/60 p-0.5 rounded-lg text-[11px] font-bold border border-teal-700">
@@ -257,7 +262,7 @@ export default function App() {
                       key={l}
                       type="button"
                       onClick={() => setLang(l)}
-                      className={`px-2 py-1 rounded transition ${
+                      className={`px-1.5 sm:px-2 py-1 rounded transition ${
                         lang === l ? 'bg-teal-500 text-white' : 'text-teal-200 hover:text-white'
                       }`}
                     >
@@ -269,23 +274,23 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setGuideOpen(true)}
-                  className="flex items-center gap-1 font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg bg-teal-800 hover:bg-teal-700 text-teal-100 border border-teal-600 transition"
+                  className="flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg bg-teal-800 hover:bg-teal-700 text-teal-100 border border-teal-600 transition"
                 >
-                  <BookOpen size={14} className="text-amber-300" />
-                  <span className="hidden sm:inline">{lang === 'EN' ? 'Expat Guide' : '정착 가이드'}</span>
+                  <BookOpen size={13} className="text-amber-300" />
+                  <span className="hidden sm:inline">{isEn ? 'Guide' : '정착가이드'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => { setPage(page === 'about' ? 'tenant' : 'about'); handleReset() }}
-                  className={`flex items-center gap-1 font-extrabold text-xs px-2.5 sm:px-3 py-2 rounded-lg shadow transition ${
+                  className={`flex items-center gap-1 font-extrabold text-xs px-2.5 py-1.5 rounded-lg transition ${
                     page === 'about'
                       ? 'bg-amber-400 text-slate-950'
                       : 'bg-slate-700 hover:bg-slate-600 text-white'
                   }`}
                 >
-                  <ShieldCheck size={14} className="text-teal-300" />
-                  <span>{lang === 'EN' ? 'About' : '소개/인증'}</span>
+                  <ShieldCheck size={13} className="text-teal-300" />
+                  <span>{isEn ? 'About' : '소개'}</span>
                 </button>
               </>
             )}
@@ -294,22 +299,22 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPage('tenant')}
-                className="flex items-center gap-1.5 bg-white text-teal-900 hover:bg-teal-50 font-extrabold text-xs px-3.5 py-2 rounded-lg shadow transition"
+                className="flex items-center gap-1.5 bg-white text-teal-900 hover:bg-teal-50 font-extrabold text-xs px-3 py-1.5 rounded-lg shadow transition"
               >
-                <ArrowLeft size={15} /> 세입자 매물 찾기
+                <ArrowLeft size={14} /> 세입자 매물 찾기
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setPage('realtor')}
-                className={`flex items-center gap-1.5 font-extrabold text-xs px-3 py-2 rounded-lg shadow transition ${
+                className={`flex items-center gap-1.5 font-extrabold text-xs px-3 py-1.5 rounded-lg shadow transition ${
                   agent
                     ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
                     : 'bg-white text-teal-900 hover:bg-teal-50'
                 }`}
               >
-                {agent ? <LayoutDashboard size={15} /> : <ShieldCheck size={15} className="text-teal-700" />}
-                {agent ? '공인중개사 관리자 센터' : '공인중개사 로그인'}
+                {agent ? <LayoutDashboard size={14} /> : <ShieldCheck size={14} className="text-teal-700" />}
+                {agent ? '중개사 센터' : '중개사 로그인'}
               </button>
             )}
           </div>
@@ -327,11 +332,32 @@ export default function App() {
         />
       ) : (
         <>
-          <div className="flex-1 max-w-7xl w-full mx-auto lg:grid lg:grid-cols-12 gap-4 p-3 lg:p-4 min-w-0">
+          {/* 2-Row Compact Filter Bar */}
+          {page === 'tenant' && (
+            <FilterBar
+              filters={filters}
+              setFilters={handleSetFilters}
+              wishlistOnly={wishlistOnly}
+              setWishlistOnly={setWishlistOnly}
+              wishlistCount={wishlist.length}
+              recentOnly={recentOnly}
+              setRecentOnly={setRecentOnly}
+              recentCount={recentIds.length}
+              compareCount={compareIds.length}
+              onOpenCompare={() => setCompareOpen(true)}
+              sortBy={sortBy}
+              setSortBy={setSortBy}
+              onReset={handleReset}
+              lang={lang}
+            />
+          )}
+
+          {/* Full-Screen Split: Left Feed (w-[420px]) + Right Sticky Map (flex-1) */}
+          <main className="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-112px)] min-w-0">
             <section
               className={`${
                 mobileView === 'list' ? 'block' : 'hidden'
-              } lg:block lg:col-span-5 lg:h-[calc(100vh-112px)] lg:overflow-y-auto lg:pr-1 space-y-3 min-w-0`}
+              } lg:block w-full lg:w-[420px] shrink-0 lg:h-full lg:overflow-y-auto p-3 space-y-2.5 border-r border-slate-200 bg-slate-50`}
             >
               {page === 'about' ? (
                 <AboutPage
@@ -341,49 +367,32 @@ export default function App() {
                 />
               ) : (
                 <>
-                  <FilterBar
-                    filters={filters}
-                    setFilters={handleSetFilters}
-                    wishlistOnly={wishlistOnly}
-                    setWishlistOnly={setWishlistOnly}
-                    wishlistCount={wishlist.length}
-                    recentOnly={recentOnly}
-                    setRecentOnly={setRecentOnly}
-                    recentCount={recentIds.length}
-                    compareCount={compareIds.length}
-                    onOpenCompare={() => setCompareOpen(true)}
-                    sortBy={sortBy}
-                    setSortBy={setSortBy}
-                    onReset={handleReset}
-                    lang={lang}
-                  />
-
                   <div className="flex items-center justify-between px-1">
-                    <h2 className="text-sm font-extrabold text-slate-800">
-                      {lang === 'EN'
+                    <h2 className="text-xs font-extrabold text-slate-800">
+                      {isEn
                         ? `Verified Listings (${filteredListings.length})`
                         : `전국 추천 매물 (${filteredListings.length}건)`}
                     </h2>
                     {cloudListings.length > 0 && (
                       <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                        실시간 중개사 매물 {cloudListings.length}건
+                        실시간 {cloudListings.length}건
                       </span>
                     )}
                   </div>
 
                   {filteredListings.length === 0 ? (
-                    <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-sm space-y-2">
-                      <p>{lang === 'EN' ? 'No matching properties found.' : '조건에 맞는 매물이 없습니다.'}</p>
+                    <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-xs space-y-2">
+                      <p>{isEn ? 'No matching properties found.' : '조건에 맞는 매물이 없습니다.'}</p>
                       <button
                         type="button"
                         onClick={handleReset}
-                        className="text-xs font-bold text-teal-700 underline min-h-[36px] px-3"
+                        className="text-xs font-bold text-teal-700 underline px-3 py-1"
                       >
-                        필터 초기화
+                        {isEn ? 'Reset Filters' : '필터 초기화'}
                       </button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pb-24 lg:pb-4">
+                    <div className="space-y-2 pb-20 lg:pb-3">
                       {filteredListings.map((item) => (
                         <ListingCard
                           key={item.id}
@@ -393,9 +402,8 @@ export default function App() {
                           onToggleWishlist={toggleWishlist}
                           isCompared={compareIds.includes(item.id)}
                           onToggleCompare={handleToggleCompare}
-                          isHighlighted={highlightedId === item.id}
-                          onHover={setHighlightedId}
-                          lang={lang}
+                          isHighlighted={hoveredListingId === item.id}
+                          onHover={setHoveredListingId}
                         />
                       ))}
                     </div>
@@ -407,33 +415,34 @@ export default function App() {
             <section
               className={`${
                 mobileView === 'map' ? 'block h-[calc(100vh-140px)]' : 'hidden'
-              } lg:block lg:col-span-7 lg:h-[calc(100vh-112px)] lg:sticky lg:top-4 min-w-0`}
+              } lg:block flex-1 lg:h-[calc(100vh-112px)] lg:sticky lg:top-[112px] p-0 lg:p-2 min-w-0`}
             >
               <KoreaMap
                 listings={filteredListings}
                 selectedRegion={selectedRegion}
                 onSelectRegion={handleSelectRegion}
                 onSelectListing={handleOpenListing}
-                highlightedId={highlightedId}
-                onHoverListing={setHighlightedId}
+                hoveredListingId={hoveredListingId}
+                onHoverListing={setHoveredListingId}
                 lang={lang}
               />
             </section>
-          </div>
+          </main>
 
+          {/* Mobile Floating Toggle */}
           <div className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
             <button
               type="button"
               onClick={() => setMobileView(mobileView === 'list' ? 'map' : 'list')}
-              className="min-h-[44px] bg-slate-900 hover:bg-slate-800 text-white px-5 py-3 rounded-full shadow-xl font-bold text-xs flex items-center gap-2 border border-slate-700"
+              className="min-h-[44px] bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-full shadow-xl font-bold text-xs flex items-center gap-2 border border-slate-700"
             >
               {mobileView === 'list' ? (
                 <>
-                  <Map size={16} className="text-teal-400" /> 🗺️ 지도 보기
+                  <Map size={15} className="text-teal-400" /> 🗺️ {isEn ? 'Map View' : '지도 보기'}
                 </>
               ) : (
                 <>
-                  <List size={16} className="text-teal-400" /> 📋 목록 보기
+                  <List size={15} className="text-teal-400" /> 📋 {isEn ? 'List View' : '목록 보기'}
                 </>
               )}
             </button>
