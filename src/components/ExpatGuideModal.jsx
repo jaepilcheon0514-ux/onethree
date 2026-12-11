@@ -1,15 +1,20 @@
 import React, { useState } from 'react'
 import { Globe, MapPin, Wallet, TrendingUp, BookOpen, DollarSign, CheckCircle2, X } from 'lucide-react'
+import { getT } from '../lib/i18n'
 
 const INITIAL_COSTS = { deposit: '500', monthlyRent: '55', maintenanceFee: '8', brokerFee: '25' }
 
-export default function ExpatGuideModal({ isOpen, onClose }) {
+export default function ExpatGuideModal({ isOpen, onClose, lang = 'KR' }) {
   const [activeTab, setActiveTab] = useState('1')
   const [costData, setCostData] = useState(INITIAL_COSTS)
 
   if (!isOpen) return null
 
-  const tabLabels = { '1': '비자별 거주 가이드', '2': '임대차 핵심 용어', '3': '초기 정착 예산 계산' }
+  const t = getT(lang)
+  const tabLabels =
+    lang === 'KR'
+      ? { '1': '비자별 거주 가이드', '2': '임대차 핵심 용어', '3': '초기 정착 예산 계산' }
+      : { '1': 'Visa & Area Guide', '2': 'Key Lease Terms', '3': 'Move-in Budget' }
 
   const visaRegions = [
     {
@@ -52,7 +57,7 @@ export default function ExpatGuideModal({ isOpen, onClose }) {
         <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-teal-700 to-emerald-800 text-white">
           <div className="flex items-center gap-2">
             <Globe size={20} />
-            <h2 className="text-lg sm:text-xl font-extrabold">외국인 한국 주거 정착 가이드 · {tabLabels[activeTab]}</h2>
+            <h2 className="text-lg sm:text-xl font-extrabold">{t.guide} · {tabLabels[activeTab]}</h2>
           </div>
           <button onClick={onClose} className="bg-white/20 hover:bg-white/30 p-2 rounded-full transition min-w-[40px] min-h-[40px] flex items-center justify-center">
             <X size={20} />
@@ -177,7 +182,7 @@ export default function ExpatGuideModal({ isOpen, onClose }) {
                 onClick={() => setCostData(INITIAL_COSTS)}
                 className="w-full py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-lg transition"
               >
-                기본값으로 초기화
+                {t.reset}
               </button>
 
               <div className="bg-gradient-to-r from-teal-50 to-emerald-50 border border-teal-200 rounded-xl p-4 space-y-2">

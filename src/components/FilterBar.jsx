@@ -1,22 +1,8 @@
-import React from 'react'
-import { Search, Heart, RotateCcw, ArrowUpDown, Clock, Scale, X, MapPin } from 'lucide-react'
+import React, { useState, useRef, useEffect } from 'react'
+import { Search, Heart, RotateCcw, ArrowUpDown, Clock, Scale, X, MapPin, SlidersHorizontal, ChevronDown } from 'lucide-react'
+import { getT } from '../lib/i18n'
 
 const CITIES = ['전체', '서울', '인천', '경기', '부산', '대구', '대전', '광주', '제주']
-
-const TRANS_TYPES = [
-  { value: '전체', labelKr: '거래유형 전체', labelEn: 'All Deals' },
-  { value: '월세', labelKr: '월세 (Wolse)', labelEn: 'Wolse' },
-  { value: '전세', labelKr: '전세 (Jeonse)', labelEn: 'Jeonse' },
-  { value: '단기임대', labelKr: '단기임대 (Short)', labelEn: 'Short-Term' }
-]
-
-const ROOM_TYPES = [
-  { value: '전체', labelKr: '방 구조 전체', labelEn: 'All Rooms' },
-  { value: '원룸', labelKr: '원룸 (One-Room)', labelEn: 'One-Room' },
-  { value: '투룸', labelKr: '투룸 (Two-Room)', labelEn: 'Two-Room' },
-  { value: '오피스텔', labelKr: '오피스텔 (Officetel)', labelEn: 'Officetel' },
-  { value: '아파트', labelKr: '아파트 (Apartment)', labelEn: 'Apartment' }
-]
 
 export const HUB_FILTERS = [
   { id: 'Hongdae', labelKr: '홍대', labelEn: 'Hongdae', keywords: ['홍대', '연남', 'hongdae', 'yeonnam'] },
@@ -37,21 +23,7 @@ const EXPAT_CHIPS = [
   { id: 'Full Option', label: 'Full Option' }
 ]
 
-const SORT_OPTIONS = ['newest', 'totalCostAsc', 'rentAsc', 'depositAsc', 'areaDesc']
-const SORT_LABELS_KR = {
-  newest: '추천순',
-  totalCostAsc: '월 총 주거비순',
-  rentAsc: '월세 낮은순',
-  depositAsc: '보증금 낮은순',
-  areaDesc: '면적 넓은순'
-}
-const SORT_LABELS_EN = {
-  newest: 'Recommended',
-  totalCostAsc: 'Total Monthly Cost',
-  rentAsc: 'Lowest Rent',
-  depositAsc: 'Lowest Deposit',
-  areaDesc: 'Largest Area'
-}
+const DEPOSIT_PRESETS = [200, 500, 1000, 2000]
 
 export default function FilterBar({
   filters = {},
@@ -69,13 +41,54 @@ export default function FilterBar({
   onReset,
   lang = 'KR'
 }) {
+  const [budgetOpen, setBudgetOpen] = useState(false)
+  const popoverRef = useRef(null)
+
+  const t = getT(lang)
   const activeChips = Array.isArray(filters.expatTags) ? filters.expatTags : []
   const activeHub = filters.hub || ''
-  const isEn = lang !== 'KR'
+  const maxRent = filters.maxRent ?? 200
+  const maxDeposit = filters.maxDeposit ?? 5000
+  const isKr = lang === 'KR'
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target)) {
+        setBudgetOpen(false)
+      }
+    }
+    if (budgetOpen) {
+      document.addEventListener('mousedown', handleOutside)
+    }
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [budgetOpen])
+
+  const transOptions = [
+    { value: '전체', label: t.allDeals },
+    { value: '월세', label: t.dealWolse },
+    { value: '전세', label: t.dealJeonse },
+    { value: '단기임대', label: t.dealShort }
+  ]
+
+  const roomOptions = [
+    { value: '전체', label: t.allRooms },
+    { value: '원룸', label: t.roomOne },
+    { value: '투룸', label: t.roomTwo },
+    { value: '오피스텔', label: t.roomOfficetel },
+    { value: '아파트', label: t.roomApt }
+  ]
+
+  const sortOptions = [
+    { value: 'newest', label: t.sortNewest },
+    { value: 'totalCostAsc', label: t.sortTotal },
+    { value: 'rentAsc', label: t.sortRent },
+    { value: 'depositAsc', label: t.sortDeposit },
+    { value: 'areaDesc', label: t.sortArea }
+  ]
 
   const toggleChip = (id) => {
     const exists = activeChips.includes(id)
-    const next = exists ? activeChips.filter((t) => t !== id) : [...activeChips, id]
+    const next = exists ? activeChips.filter((tId) => tId !== id) : [...activeChips, id]
     setFilters({ ...filters, expatTags: next })
   }
 
@@ -88,18 +101,20 @@ export default function FilterBar({
     })
   }
 
+  const hasBudgetFilter = maxRent < 200 || maxDeposit < 5000
+
   return (
     <div className="bg-white border-b border-slate-200 px-3 lg:px-4 py-2 z-30 shadow-sm shrink-0">
       <div className="space-y-1.5">
-        {/* Row 1: Search, City, Deal Type, Room Type, Price & Sort */}
+        {/* Row 1: Search, City, Deal Type, Room Type, Budget Popover & Sort */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative flex-1 min-w-[160px] max-w-xs">
+          <div className="relative flex-1 min-w-[155px] max-w-xs">
             <Search size={14} className="absolute left-2.5 top-2.5 text-slate-400" />
             <input
               type="text"
               value={filters.keyword || ''}
               onChange={(e) => setFilters({ ...filters, keyword: e.target.value })}
-              placeholder={isEn ? 'Subway, university, area...' : '역세권·대학교·동네 검색'}
+              placeholder={t.searchPlaceholder}
               className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
             />
           </div>
@@ -112,7 +127,7 @@ export default function FilterBar({
           >
             {CITIES.map((c) => (
               <option key={c} value={c}>
-                {c === '전체' ? (isEn ? 'All Cities' : '전국 도시') : c}
+                {c === '전체' ? t.allCities : c}
               </option>
             ))}
           </select>
@@ -123,9 +138,9 @@ export default function FilterBar({
             className="px-2 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700"
             aria-label="Deal type filter"
           >
-            {TRANS_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {isEn ? t.labelEn : t.labelKr}
+            {transOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
               </option>
             ))}
           </select>
@@ -136,27 +151,97 @@ export default function FilterBar({
             className="px-2 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700"
             aria-label="Room type filter"
           >
-            {ROOM_TYPES.map((r) => (
-              <option key={r.value} value={r.value}>
-                {isEn ? r.labelEn : r.labelKr}
+            {roomOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
               </option>
             ))}
           </select>
 
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 px-2 py-1 rounded-lg text-xs">
-            <span className="text-slate-600 font-semibold whitespace-nowrap">
-              ≤ {filters.maxRent ?? 200}만
-            </span>
-            <input
-              type="range"
-              min="30"
-              max="200"
-              step="10"
-              value={filters.maxRent ?? 200}
-              onChange={(e) => setFilters({ ...filters, maxRent: Number(e.target.value) })}
-              className="w-16 sm:w-20 accent-teal-700"
-              aria-label="Max monthly rent"
-            />
+          {/* Deposit & Monthly Rent Range Popover */}
+          <div className="relative" ref={popoverRef}>
+            <button
+              type="button"
+              onClick={() => setBudgetOpen((prev) => !prev)}
+              className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border flex items-center gap-1 transition ${
+                hasBudgetFilter
+                  ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                  : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+              }`}
+            >
+              <SlidersHorizontal size={12} />
+              <span>
+                {hasBudgetFilter
+                  ? `${maxDeposit < 5000 ? `≤${maxDeposit}` : '∞'} / ≤${maxRent}만`
+                  : t.maxBudgetBtn}
+              </span>
+              <ChevronDown size={12} />
+            </button>
+
+            {budgetOpen && (
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-3.5 z-50 space-y-3">
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs font-bold">
+                    <span className="text-slate-700">{t.maxDepositLabel}</span>
+                    <span className="text-teal-800">
+                      {maxDeposit >= 5000 ? t.unlimited : `≤ ${maxDeposit.toLocaleString()}만원`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="100"
+                    max="5000"
+                    step="100"
+                    value={maxDeposit}
+                    onChange={(e) => setFilters({ ...filters, maxDeposit: Number(e.target.value) })}
+                    className="w-full accent-teal-700"
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {DEPOSIT_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setFilters({ ...filters, maxDeposit: preset })}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          maxDeposit === preset
+                            ? 'bg-teal-700 text-white border-teal-700'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        ≤{preset}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setFilters({ ...filters, maxDeposit: 5000 })}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                        maxDeposit >= 5000
+                          ? 'bg-teal-700 text-white border-teal-700'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {t.unlimited}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                  <div className="flex justify-between text-xs font-bold">
+                    <span className="text-slate-700">{t.maxRentLabel}</span>
+                    <span className="text-teal-800">≤ {maxRent}만원</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="30"
+                    max="200"
+                    step="10"
+                    value={maxRent}
+                    onChange={(e) => setFilters({ ...filters, maxRent: Number(e.target.value) })}
+                    className="w-full accent-teal-700"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 px-2 py-1.5 rounded-lg text-xs">
@@ -167,14 +252,13 @@ export default function FilterBar({
               className="bg-transparent font-bold text-slate-700 outline-none"
               aria-label="Sort listings"
             >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {isEn ? SORT_LABELS_EN[opt] : SORT_LABELS_KR[opt]}
+              {sortOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
                 </option>
               ))}
             </select>
           </div>
-          {/* // [CLINE-TODO: Add advanced price/deposit range popover] */}
         </div>
 
         {/* Row 2: Expat Chips + Hotspot Chips + Compare / Recent / Wishlist */}
@@ -215,7 +299,7 @@ export default function FilterBar({
                   }`}
                 >
                   <MapPin size={10} />
-                  {isEn ? hub.labelEn : hub.labelKr}
+                  {isKr ? hub.labelKr : hub.labelEn}
                 </button>
               )
             })}
@@ -228,7 +312,7 @@ export default function FilterBar({
                 onClick={onOpenCompare}
                 className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-400 hover:bg-amber-500 text-slate-950 flex items-center gap-1 shadow-sm"
               >
-                <Scale size={11} /> {isEn ? `Compare (${compareCount}/3)` : `비교 (${compareCount}/3)`}
+                <Scale size={11} /> {t.compare} ({compareCount}/3)
               </button>
             )}
 
@@ -244,7 +328,7 @@ export default function FilterBar({
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
             >
-              <Clock size={11} /> {isEn ? `Recent (${recentCount})` : `최근 (${recentCount})`}
+              <Clock size={11} /> {t.recent} ({recentCount})
             </button>
 
             <button
@@ -260,7 +344,7 @@ export default function FilterBar({
               }`}
             >
               <Heart size={11} className={wishlistOnly ? 'fill-white' : 'text-rose-500'} />
-              {isEn ? `Saved (${wishlistCount})` : `찜 (${wishlistCount})`}
+              {t.saved} ({wishlistCount})
             </button>
 
             <button
@@ -268,7 +352,7 @@ export default function FilterBar({
               onClick={onReset}
               className="px-2 py-1 rounded-full text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1"
             >
-              <RotateCcw size={11} /> {isEn ? 'Reset' : '초기화'}
+              <RotateCcw size={11} /> {t.reset}
             </button>
           </div>
         </div>

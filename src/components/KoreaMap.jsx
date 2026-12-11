@@ -1,26 +1,24 @@
-import React, { useState, useMemo } from 'react'
-import { MapPin, Navigation, ZoomIn, ZoomOut, Compass, Sparkles, Building2 } from 'lucide-react'
-import { parseListingImages } from '../lib/supabase'
+import React, { useMemo, useState } from 'react'
+import { MapPin, Navigation, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
+import { getT } from '../lib/i18n'
 
-const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=600&q=80'
-
-const REGIONS = [
-  { id: 'all', labelKr: '전국', labelEn: 'All Korea' },
-  { id: 'capital', labelKr: '수도권', labelEn: 'Seoul Metro' },
-  { id: 'chungcheong', labelKr: '충청', labelEn: 'Chungcheong' },
-  { id: 'gyeongbuk', labelKr: '대구·경북', labelEn: 'Daegu·GB' },
-  { id: 'gyeongnam', labelKr: '부산·경남', labelEn: 'Busan·GN' },
-  { id: 'jeolla', labelKr: '호남', labelEn: 'Jeolla' },
-  { id: 'jeju', labelKr: '제주', labelEn: 'Jeju' }
-]
+const REGION_VIEWBOX = {
+  all: '0 0 380 420',
+  capital: '70 60 155 135',
+  chungcheong: '95 145 150 130',
+  gyeongbuk: '175 185 150 130',
+  gyeongnam: '195 225 155 130',
+  jeolla: '65 215 150 140',
+  jeju: '55 320 135 100'
+}
 
 const REGION_BUBBLES = [
-  { id: 'capital', label: '수도권', cities: ['서울', '인천', '경기'], x: 145, y: 92 },
-  { id: 'chungcheong', label: '충청', cities: ['대전', '세종', '충남', '충북'], x: 162, y: 192 },
-  { id: 'gyeongbuk', label: '대구·경북', cities: ['대구', '경북'], x: 244, y: 222 },
-  { id: 'gyeongnam', label: '부산·경남', cities: ['부산', '울산', '경남'], x: 266, y: 274 },
-  { id: 'jeolla', label: '호남', cities: ['광주', '전남', '전북'], x: 125, y: 274 },
-  { id: 'jeju', label: '제주', cities: ['제주'], x: 118, y: 362 }
+  { id: 'capital', cities: ['서울', '인천', '경기'], x: 145, y: 92 },
+  { id: 'chungcheong', cities: ['대전', '세종', '충남', '충북'], x: 162, y: 192 },
+  { id: 'gyeongbuk', cities: ['대구', '경북'], x: 244, y: 222 },
+  { id: 'gyeongnam', cities: ['부산', '울산', '경남'], x: 266, y: 274 },
+  { id: 'jeolla', cities: ['광주', '전남', '전북'], x: 125, y: 274 },
+  { id: 'jeju', cities: ['제주'], x: 118, y: 362 }
 ]
 
 const CITY_XY = {
@@ -76,10 +74,19 @@ export default function KoreaMap({
   onHoverListing,
   lang = 'KR'
 }) {
-  const isEn = lang !== 'KR'
+  const [zoomScale, setZoomScale] = useState(1)
+  const t = getT(lang)
   const activeId = hoveredListingId ?? highlightedId
-  const [zoomLevel, setZoomLevel] = useState(1)
-  const [internalHoverId, setInternalHoverId] = useState(null)
+
+  const regions = [
+    { id: 'all', label: t.regionAll },
+    { id: 'capital', label: t.regionCapital },
+    { id: 'chungcheong', label: t.regionChungcheong },
+    { id: 'gyeongbuk', label: t.regionGyeongbuk },
+    { id: 'gyeongnam', label: t.regionGyeongnam },
+    { id: 'jeolla', label: t.regionJeolla },
+    { id: 'jeju', label: t.regionJeju }
+  ]
 
   const regionCounts = useMemo(() => {
     return REGION_BUBBLES.map((rb) => ({
@@ -88,121 +95,89 @@ export default function KoreaMap({
     }))
   }, [listings])
 
-  const effectiveHoveredItem = useMemo(() => {
-    const targetId = internalHoverId || activeId
-    if (!targetId) return null
-    return listings.find((item) => item?.id === targetId) || null
-  }, [internalHoverId, activeId, listings])
+  const orderedListings = useMemo(() => {
+    return [...listings].sort((a, b) => {
+      if (a?.id === activeId) return 1
+      if (b?.id === activeId) return -1
+      return 0
+    })
+  }, [listings, activeId])
 
-  const handleZoom = (delta) => {
-    setZoomLevel((prev) => Math.min(1.8, Math.max(0.85, Math.round((prev + delta) * 10) / 10)))
-  }
+  const viewBox = useMemo(() => {
+    const baseStr = REGION_VIEWBOX[selectedRegion] || REGION_VIEWBOX.all
+    if (zoomScale === 1) return baseStr
+    const [bx, by, bw, bh] = baseStr.split(' ').map(Number)
+    const nw = bw / zoomScale
+    const nh = bh / zoomScale
+    const nx = bx + (bw - nw) / 2
+    const ny = by + (bh - nh) / 2
+    return `${nx.toFixed(1)} ${ny.toFixed(1)} ${nw.toFixed(1)} ${nh.toFixed(1)}`
+  }, [selectedRegion, zoomScale])
 
-  const handleResetZoom = () => {
-    setZoomLevel(1)
-    if (onSelectRegion) onSelectRegion('all')
+  const handleRegionClick = (id) => {
+    setZoomScale(1)
+    if (onSelectRegion) onSelectRegion(id)
   }
 
   return (
-    <div className="bg-slate-900 text-white rounded-none lg:rounded-2xl border border-slate-700/80 h-full flex flex-col overflow-hidden shadow-2xl relative select-none">
-      {/* Top Controls Bar */}
-      <div className="px-3 py-2 bg-slate-800/95 border-b border-slate-700/80 flex items-center justify-between gap-2 overflow-x-auto z-20 shrink-0">
+    <div className="bg-slate-900 text-white rounded-none lg:rounded-2xl border border-slate-700 h-full flex flex-col overflow-hidden shadow-inner">
+      <div className="px-3 py-2 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between gap-2 overflow-x-auto">
         <div className="flex items-center gap-1.5 shrink-0">
-          {REGIONS.map((reg) => (
+          {regions.map((reg) => (
             <button
               key={reg.id}
               type="button"
-              onClick={() => onSelectRegion && onSelectRegion(reg.id)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap transition-all ${
+              onClick={() => handleRegionClick(reg.id)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition ${
                 selectedRegion === reg.id
-                  ? 'bg-teal-500 text-white shadow-md shadow-teal-500/30 ring-1 ring-teal-300'
-                  : 'bg-slate-700/80 text-slate-300 hover:bg-slate-700 hover:text-white'
+                  ? 'bg-teal-500 text-white shadow'
+                  : 'bg-slate-700/70 text-slate-300 hover:bg-slate-700'
               }`}
             >
-              {isEn ? reg.labelEn : reg.labelKr}
+              {reg.label}
             </button>
           ))}
         </div>
-
-        <div className="flex items-center gap-2 text-[11px] text-slate-300 shrink-0">
-          <span className="hidden sm:inline-flex items-center gap-1 bg-slate-700/60 px-2 py-0.5 rounded text-teal-300 font-semibold">
-            <Sparkles size={11} /> {isEn ? 'Dabang/Zigbang Pins' : '실시간 실거래가 핀'}
-          </span>
-          <span className="font-bold text-amber-300 bg-amber-400/15 border border-amber-400/30 px-2 py-0.5 rounded-full">
-            {listings.length}{isEn ? ' pins' : '개 매물'}
-          </span>
-        </div>
+        <span className="text-[11px] text-slate-400 hidden sm:flex items-center gap-1 shrink-0">
+          <Navigation size={12} className="text-teal-400" /> {t.clickPinHint}
+        </span>
       </div>
 
-      <div className="relative flex-1 flex items-center justify-center bg-gradient-to-b from-slate-950 via-slate-900 to-teal-950/70 p-2 overflow-hidden">
-        {/* Floating Zoom & Reset Toolbar */}
-        <div className="absolute top-4 right-4 z-20 flex flex-col gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-700/90 shadow-xl backdrop-blur-sm">
+      <div className="relative flex-1 flex items-center justify-center bg-gradient-to-b from-slate-900 via-slate-800 to-teal-950/60 p-2 overflow-hidden">
+        {/* Zoom Controls */}
+        <div className="absolute top-3 right-3 z-20 flex flex-col gap-1 bg-slate-900/90 border border-slate-700 rounded-xl p-1 shadow-lg">
           <button
             type="button"
-            onClick={() => handleZoom(0.2)}
-            title="지도 확대"
-            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-teal-600 text-white flex items-center justify-center transition"
+            onClick={() => setZoomScale((z) => Math.min(2.2, Number((z + 0.3).toFixed(1))))}
+            className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-200 transition"
+            title="Zoom In"
+            aria-label="Zoom In"
           >
-            <ZoomIn size={16} />
+            <ZoomIn size={15} />
           </button>
           <button
             type="button"
-            onClick={() => handleZoom(-0.2)}
-            title="지도 축소"
-            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-teal-600 text-white flex items-center justify-center transition"
+            onClick={() => setZoomScale((z) => Math.max(0.8, Number((z - 0.3).toFixed(1))))}
+            className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-200 transition"
+            title="Zoom Out"
+            aria-label="Zoom Out"
           >
-            <ZoomOut size={16} />
+            <ZoomOut size={15} />
           </button>
-          <button
-            type="button"
-            onClick={handleResetZoom}
-            title="전국 보기 초기화"
-            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-amber-600 text-amber-300 flex items-center justify-center transition"
-          >
-            <Compass size={16} />
-          </button>
+          {(zoomScale !== 1 || selectedRegion !== 'all') && (
+            <button
+              type="button"
+              onClick={() => handleRegionClick('all')}
+              className="p-1.5 rounded-lg hover:bg-slate-700 text-amber-300 transition border-t border-slate-700"
+              title={t.reset}
+              aria-label="Reset Map View"
+            >
+              <RotateCcw size={14} />
+            </button>
+          )}
         </div>
 
-        {/* Floating Bottom Left Notice */}
-        <div className="absolute bottom-3 left-3 z-20 bg-slate-900/90 backdrop-blur border border-slate-700 px-3 py-1.5 rounded-xl text-[11px] text-slate-300 flex items-center gap-2 shadow-lg">
-          <Navigation size={13} className="text-teal-400 shrink-0" />
-          <span>{isEn ? 'Click any pin to inspect verified details' : '핀 클릭 시 해당 매물 상세 정보 열람'}</span>
-        </div>
-
-        {/* Hover Floating Mini Card Preview */}
-        {effectiveHoveredItem && (
-          <div
-            onClick={() => onSelectListing && onSelectListing(effectiveHoveredItem)}
-            className="absolute top-4 left-4 z-30 max-w-xs bg-slate-900/95 border border-teal-500/70 rounded-xl p-2.5 shadow-2xl backdrop-blur-md cursor-pointer flex gap-2.5 items-center ring-2 ring-teal-400/30"
-          >
-            <div className="w-16 h-16 rounded-lg overflow-hidden bg-slate-800 shrink-0">
-              <img
-                src={effectiveHoveredItem.images?.[0] || parseListingImages(effectiveHoveredItem.image_url)[0] || FALLBACK_IMG}
-                alt=""
-                className="w-full h-full object-cover"
-                onError={(e) => { e.target.src = FALLBACK_IMG }}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-extrabold text-teal-400 flex items-center gap-1">
-                <Building2 size={10} /> {effectiveHoveredItem.neighborhood || effectiveHoveredItem.city} · {effectiveHoveredItem.subway || '역세권'}
-              </p>
-              <h4 className="text-xs font-bold text-white truncate">{effectiveHoveredItem.title}</h4>
-              <p className="text-xs font-black text-amber-300 mt-0.5">
-                {effectiveHoveredItem.transaction_type || '월세'} {Number(effectiveHoveredItem.deposit || 0)} / {Number(effectiveHoveredItem.monthly_rent || 0)}만
-              </p>
-              <p className="text-[10px] text-slate-400">
-                {effectiveHoveredItem.roomCount || '원룸'} · {effectiveHoveredItem.area_m2 || 23}m² · {effectiveHoveredItem.floor || '3층'}
-              </p>
-            </div>
-          </div>
-        )}
-
-        <div
-          className="w-full h-full flex items-center justify-center transition-transform duration-300 ease-out"
-          style={{ transform: `scale(${zoomLevel})` }}
-        >
-        <svg viewBox="0 0 380 420" className="w-full h-full max-h-[600px] select-none">
+        <svg viewBox={viewBox} className="w-full h-full max-h-[600px] select-none transition-all duration-300">
           {/* 대한민국 본토 및 제주도 실루엣 */}
           <path
             d="M115,65 L175,45 L235,58 L255,115 L275,180 L292,265 L272,312 L220,322 L175,335 L112,332 L96,275 L108,215 L92,165 L102,115 Z"
@@ -236,10 +211,8 @@ export default function KoreaMap({
               <g
                 key={rb.id}
                 transform={`translate(${rb.x}, ${rb.y})`}
-                onClick={() => onSelectRegion && onSelectRegion(isSelected ? 'all' : rb.id)}
-                onMouseEnter={() => setHoveredRegionId(rb.id)}
-                onMouseLeave={() => setHoveredRegionId(selectedRegion)}
-                className="cursor-pointer hover:scale-105 transition-transform duration-200"
+                onClick={() => handleRegionClick(isSelected ? 'all' : rb.id)}
+                className="cursor-pointer"
               >
                 <circle
                   cx="0"
@@ -264,62 +237,41 @@ export default function KoreaMap({
             )
           })}
 
-          {/* 개별 매물 가격 핀 (직방/다방 특유의 가격 말풍선 배지) */}
-          {listings.map((item, idx) => {
+          {/* 개별 매물 가격 핀 */}
+          {orderedListings.map((item, idx) => {
             if (!item) return null
             const { x, y } = getPinCoords(item, idx)
             const isHighlighted = activeId === item.id
-            const isContracted = item.status === 'contracted'
-            const dep = Number(item.deposit || 0)
-            const rent = Number(item.monthly_rent || 0)
-            const isJeonse = (item.transaction_type || '').includes('전세')
-            const label = isJeonse ? `전세 ${dep >= 10000 ? `${(dep / 10000).toFixed(1)}억` : `${dep}만`}` : `${dep}/${rent}`
-
-            const bgFill = isHighlighted
-              ? '#f43f5e'
-              : isContracted
-              ? '#475569'
-              : isJeonse
-              ? '#0284c7'
-              : '#0f766e'
-
+            const label = `${Number(item.deposit || 0)}/${Number(item.monthly_rent || 0)}`
             return (
               <g
                 key={item.id}
-                transform={`translate(${x}, ${y}) scale(${isHighlighted ? 1.25 : 1})`}
+                transform={`translate(${x}, ${y}) scale(${isHighlighted ? 1.2 : 1})`}
                 onClick={() => onSelectListing && onSelectListing(item)}
-                onMouseEnter={() => {
-                  setInternalHoverId(item.id)
-                  if (onHoverListing) onHoverListing(item.id)
-                }}
-                onMouseLeave={() => {
-                  setInternalHoverId(null)
-                  if (onHoverListing) onHoverListing(null)
-                }}
-                className="cursor-pointer transition-transform duration-150 hover:scale-115 drop-shadow-md"
+                onMouseEnter={() => onHoverListing && onHoverListing(item.id)}
+                onMouseLeave={() => onHoverListing && onHoverListing(null)}
+                className="cursor-pointer transition-transform duration-150"
               >
                 {isHighlighted && (
-                  <circle cx="0" cy="-6" r="26" fill="#f43f5e" opacity="0.38" className="animate-pulse" />
+                  <circle cx="0" cy="-6" r="24" fill="#f43f5e" opacity="0.32" />
                 )}
                 <rect
-                  x={isHighlighted ? -28 : -24}
-                  y={isHighlighted ? -19 : -16}
-                  width={isHighlighted ? 56 : 48}
-                  height={isHighlighted ? 22 : 18}
-                  rx="9"
-                  fill={bgFill}
+                  x={isHighlighted ? -27 : -23}
+                  y={isHighlighted ? -18 : -15}
+                  width={isHighlighted ? 54 : 46}
+                  height={isHighlighted ? 20 : 17}
+                  rx="8"
+                  fill={isHighlighted ? '#f43f5e' : item.status === 'contracted' ? '#475569' : '#0f766e'}
                   stroke="#ffffff"
                   strokeWidth={isHighlighted ? '2' : '1.2'}
                 />
-                <polygon points={isHighlighted ? "-4,3 4,3 0,7" : "-3,2 3,2 0,5"} fill={bgFill} />
                 <text
                   x="0"
-                  y={isHighlighted ? -5 : -4.5}
+                  y={isHighlighted ? -5 : -4}
                   textAnchor="middle"
                   fill="#ffffff"
-                  fontSize={isHighlighted ? '10' : '8.5'}
-                  fontWeight="800"
-                  letterSpacing="-0.3px"
+                  fontSize={isHighlighted ? '9.5' : '8.5'}
+                  fontWeight="bold"
                 >
                   {label}
                 </text>
@@ -327,6 +279,18 @@ export default function KoreaMap({
             )
           })}
         </svg>
+
+        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div className="bg-slate-900/85 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] text-slate-300 flex items-center gap-2 pointer-events-auto">
+            <MapPin size={13} className="text-teal-400" />
+            <span>{t.pinsShown} {listings.length}{t.unitCount ? ` ${t.unitCount}` : ''}</span>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-2.5 bg-slate-900/85 border border-slate-700 px-2.5 py-1.5 rounded-lg text-[10px] text-slate-300">
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-teal-700 border border-white/70" /> Active</span>
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-rose-500 border border-white/70" /> Hover</span>
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-600 border border-white/70" /> {t.contracted}</span>
+          </div>
         </div>
       </div>
     </div>

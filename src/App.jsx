@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft, BookOpen } from 'lucide-react'
 import { KOREA_LISTINGS } from './data/koreaListings'
 import { fetchCloudListings } from './lib/supabase'
+import { SUPPORTED_LANGS, getT } from './lib/i18n'
 import KoreaMap from './components/KoreaMap'
 import FilterBar, { HUB_FILTERS } from './components/FilterBar'
 import RealtorPortal from './components/RealtorPortal'
@@ -14,7 +15,6 @@ import AboutPage from './pages/about/page'
 const AGENT_KEY = 'onethree_realtor_session'
 const WISH_KEY = 'onethree_wishlist'
 const RECENT_KEY = 'onethree_recent_viewed'
-const LANGUAGES = ['KR', 'EN', 'VN', 'TH', 'CN', 'UZ']
 
 const DEFAULT_FILTERS = {
   city: '전체',
@@ -22,6 +22,7 @@ const DEFAULT_FILTERS = {
   transType: '전체',
   roomType: '전체',
   maxRent: 200,
+  maxDeposit: 5000,
   expatTags: [],
   hub: ''
 }
@@ -74,6 +75,8 @@ export default function App() {
   const [selectedListing, setSelectedListing] = useState(null)
   const [hoveredListingId, setHoveredListingId] = useState(null)
   const [mobileView, setMobileView] = useState('list')
+
+  const t = getT(lang)
 
   const loadCloudData = async () => {
     try {
@@ -128,6 +131,7 @@ export default function App() {
       }
 
       if (Number(item.monthly_rent || 0) > Number(filters.maxRent ?? 200)) return false
+      if (Number(filters.maxDeposit ?? 5000) < 5000 && Number(item.deposit || 0) > Number(filters.maxDeposit)) return false
 
       if ((filters.keyword || '').trim()) {
         const q = filters.keyword.trim().toLowerCase()
@@ -229,8 +233,6 @@ export default function App() {
     localStorage.removeItem(AGENT_KEY)
   }
 
-  const isEn = lang !== 'KR'
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden">
       {/* Slim Top Header (h-14 on desktop) */}
@@ -249,7 +251,7 @@ export default function App() {
                   : 'bg-teal-800 text-teal-200'
               }`}
             >
-              <Cloud size={11} /> {cloudConnected ? 'Cloud Live' : 'Offline Fallback'}
+              <Cloud size={11} /> {cloudConnected ? t.cloudLive : t.offlineFallback}
             </span>
           </div>
 
@@ -257,7 +259,7 @@ export default function App() {
             {page !== 'realtor' && (
               <>
                 <div className="flex items-center bg-teal-950/60 p-0.5 rounded-lg text-[11px] font-bold border border-teal-700">
-                  {LANGUAGES.map((l) => (
+                  {SUPPORTED_LANGS.map((l) => (
                     <button
                       key={l}
                       type="button"
@@ -277,7 +279,7 @@ export default function App() {
                   className="flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg bg-teal-800 hover:bg-teal-700 text-teal-100 border border-teal-600 transition"
                 >
                   <BookOpen size={13} className="text-amber-300" />
-                  <span className="hidden sm:inline">{isEn ? 'Guide' : '정착가이드'}</span>
+                  <span className="hidden sm:inline">{t.guide}</span>
                 </button>
 
                 <button
@@ -290,7 +292,7 @@ export default function App() {
                   }`}
                 >
                   <ShieldCheck size={13} className="text-teal-300" />
-                  <span>{isEn ? 'About' : '소개'}</span>
+                  <span>{t.about}</span>
                 </button>
               </>
             )}
@@ -301,7 +303,7 @@ export default function App() {
                 onClick={() => setPage('tenant')}
                 className="flex items-center gap-1.5 bg-white text-teal-900 hover:bg-teal-50 font-extrabold text-xs px-3 py-1.5 rounded-lg shadow transition"
               >
-                <ArrowLeft size={14} /> 세입자 매물 찾기
+                <ArrowLeft size={14} /> {t.backToTenant}
               </button>
             ) : (
               <button
@@ -314,7 +316,7 @@ export default function App() {
                 }`}
               >
                 {agent ? <LayoutDashboard size={14} /> : <ShieldCheck size={14} className="text-teal-700" />}
-                {agent ? '중개사 센터' : '중개사 로그인'}
+                {agent ? t.realtorCenter : t.realtorLogin}
               </button>
             )}
           </div>
@@ -369,26 +371,24 @@ export default function App() {
                 <>
                   <div className="flex items-center justify-between px-1">
                     <h2 className="text-xs font-extrabold text-slate-800">
-                      {isEn
-                        ? `Verified Listings (${filteredListings.length})`
-                        : `전국 추천 매물 (${filteredListings.length}건)`}
+                      {t.listingsHeader} ({filteredListings.length}{t.unitCount})
                     </h2>
                     {cloudListings.length > 0 && (
                       <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                        실시간 {cloudListings.length}건
+                        {t.liveBadge} {cloudListings.length}{t.unitCount}
                       </span>
                     )}
                   </div>
 
                   {filteredListings.length === 0 ? (
                     <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-xs space-y-2">
-                      <p>{isEn ? 'No matching properties found.' : '조건에 맞는 매물이 없습니다.'}</p>
+                      <p>{t.noResults}</p>
                       <button
                         type="button"
                         onClick={handleReset}
                         className="text-xs font-bold text-teal-700 underline px-3 py-1"
                       >
-                        {isEn ? 'Reset Filters' : '필터 초기화'}
+                        {t.resetFilters}
                       </button>
                     </div>
                   ) : (
@@ -404,6 +404,7 @@ export default function App() {
                           onToggleCompare={handleToggleCompare}
                           isHighlighted={hoveredListingId === item.id}
                           onHover={setHoveredListingId}
+                          lang={lang}
                         />
                       ))}
                     </div>
@@ -438,11 +439,11 @@ export default function App() {
             >
               {mobileView === 'list' ? (
                 <>
-                  <Map size={15} className="text-teal-400" /> 🗺️ {isEn ? 'Map View' : '지도 보기'}
+                  <Map size={15} className="text-teal-400" /> 🗺️ {t.mapView}
                 </>
               ) : (
                 <>
-                  <List size={15} className="text-teal-400" /> 📋 {isEn ? 'List View' : '목록 보기'}
+                  <List size={15} className="text-teal-400" /> 📋 {t.listView}
                 </>
               )}
             </button>
@@ -464,10 +465,11 @@ export default function App() {
           onClose={() => setCompareOpen(false)}
           onRemove={handleToggleCompare}
           onSelectListing={handleOpenListing}
+          lang={lang}
         />
       )}
 
-      <ExpatGuideModal isOpen={guideOpen} onClose={() => setGuideOpen(false)} />
+      <ExpatGuideModal isOpen={guideOpen} onClose={() => setGuideOpen(false)} lang={lang} />
     </div>
   )
 }
