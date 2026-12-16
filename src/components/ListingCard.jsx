@@ -1,7 +1,7 @@
 import React from 'react'
 import { MapPin, Heart, Images, Scale, ShieldCheck } from 'lucide-react'
 import { parseListingImages } from '../lib/supabase'
-import { getT } from '../lib/i18n'
+import { getT, translateListing } from '../lib/i18n'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=600&q=80'
 
@@ -19,6 +19,7 @@ export default function ListingCard({
   if (!listing) return null
 
   const t = getT(lang)
+  const localized = translateListing(listing, lang)
   const toUsd = (krwMan) => Math.round((Number(krwMan || 0) * 10000) / 1380)
   const rawTags =
     Array.isArray(listing.tags) && listing.tags.length > 0
@@ -58,7 +59,7 @@ export default function ListingCard({
       <div className="relative w-28 h-24 sm:w-32 sm:h-28 shrink-0 rounded-xl overflow-hidden bg-slate-100">
         <img
           src={coverUrl}
-          alt={listing.title || 'Listing'}
+          alt={localized.displayTitle || listing.title || 'Listing'}
           className={`w-full h-full object-cover transition duration-300 group-hover:scale-105 ${
             isContracted ? 'grayscale opacity-70' : ''
           }`}
@@ -110,12 +111,11 @@ export default function ListingCard({
         </div>
       </div>
 
-      {/* Clean 4-Line Hierarchy */}
+      {/* Clean 4-Line Translated Hierarchy */}
       <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-        {/* Line 1: Bold Zigbang Price + Clean USD */}
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-[15px] font-black text-slate-900 tracking-tight truncate">
-            {listing.transaction_type || t.dealWolse} {deposit}/{monthlyRent}
+            {localized.displayDeal || listing.transaction_type || t.dealWolse} {deposit}/{monthlyRent}
             <span className="text-xs font-bold text-slate-500 ml-0.5">{t.manUnit}</span>
           </span>
           <span className="text-[11px] font-extrabold text-teal-700 shrink-0">
@@ -123,21 +123,18 @@ export default function ListingCard({
           </span>
         </div>
 
-        {/* Line 2: Clean Title */}
-        <h3 className="text-[13px] font-bold text-slate-800 truncate" title={listing.title}>
-          {listing.title}
+        <h3 className="text-[13px] font-bold text-slate-800 truncate" title={localized.displayTitle || listing.title}>
+          {localized.displayTitle || listing.title}
         </h3>
 
-        {/* Line 3: Room · Area · Floor · Fee */}
         <p className="text-[11px] text-slate-500 font-medium truncate">
-          {listing.roomCount || listing.property_type || t.roomOne} · {listing.area_m2 || 23}m²({pyeong}평) · {listing.floor || '3층'} · 관리비 {maintenanceFee}{t.manUnit}
+          {localized.displayRoom || listing.roomCount || t.roomOne} · {listing.area_m2 || 23}m²({pyeong}평) · {localized.displayFloor || listing.floor || '3층'} · {maintenanceFee}{t.manUnit}
         </p>
 
-        {/* Line 4: Subway & Max 2 Subtle Expat Badges */}
         <div className="flex items-center justify-between gap-2 min-w-0 pt-0.5">
           <span className="text-[11px] text-slate-500 flex items-center gap-1 truncate">
             <MapPin size={11} className="text-teal-600 shrink-0" />
-            <span className="truncate">{listing.subway || listing.neighborhood || listing.city}</span>
+            <span className="truncate">{localized.displaySubway || localized.displayNeighborhood || listing.city}</span>
           </span>
 
           <div className="flex items-center gap-1 shrink-0">

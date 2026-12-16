@@ -14,6 +14,7 @@ import {
   updateCloudInquiryStatus,
   parseListingImages
 } from '../lib/supabase'
+import { translatePhrase } from '../lib/i18n'
 
 const PRESET_IMAGES = [
   'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&auto=format&fit=crop',
@@ -74,7 +75,8 @@ export default function RealtorPortal({
     elevator: true, parking: false,
     options: ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
     tags: ['English-Speaking Agent', 'ARC 전입신고'],
-    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.', descEn: ''
+    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.',
+    descEn: '', descVn: '', descTh: '', descCn: '', descUz: ''
   })
   const [photos, setPhotos] = useState([])
   const [engAddr, setEngAddr] = useState('')
@@ -89,7 +91,8 @@ export default function RealtorPortal({
     elevator: true, parking: false,
     options: ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
     tags: ['English-Speaking Agent', 'ARC 전입신고'],
-    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.', descEn: ''
+    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.',
+    descEn: '', descVn: '', descTh: '', descCn: '', descUz: ''
   }
 
   const loadInquiries = async () => {
@@ -264,13 +267,27 @@ export default function RealtorPortal({
     }
   }
 
+  const buildMultiLangDescriptions = (formVal, addrStr) => {
+    const base = formVal.descKr.trim() || '채광이 좋고 역세권 접근성이 뛰어난 풀옵션 매물입니다.'
+    const subEn = translatePhrase(formVal.subway, 'EN')
+    const subVn = translatePhrase(formVal.subway, 'VN')
+    const subTh = translatePhrase(formVal.subway, 'TH')
+    const subCn = translatePhrase(formVal.subway, 'CN')
+    const subUz = translatePhrase(formVal.subway, 'UZ')
+    const addrEn = addrStr ? ` (${addrStr})` : ''
+
+    return {
+      descEn: formVal.descEn.trim() || `[Verified Expat Listing] Near ${subEn}${addrEn}. Floor: ${translatePhrase(formVal.floor, 'EN')}, Move-in: ${translatePhrase(formVal.moveInDate, 'EN')}. ARC registration supported. (${base})`,
+      descVn: formVal.descVn.trim() || `[Phòng xác minh] Gần ${subVn}${addrEn}. Tầng: ${translatePhrase(formVal.floor, 'VN')}, Dọn vào: ${translatePhrase(formVal.moveInDate, 'VN')}. Hỗ trợ đăng ký ARC. (${base})`,
+      descTh: formVal.descTh.trim() || `[ห้องพักรับรอง] ใกล้ ${subTh}${addrEn}. ชั้น: ${translatePhrase(formVal.floor, 'TH')}, เข้าอยู่: ${translatePhrase(formVal.moveInDate, 'TH')}. รองรับ ARC. (${base})`,
+      descCn: formVal.descCn.trim() || `[认证涉外房源] 靠近 ${subCn}${addrEn}。楼层：${translatePhrase(formVal.floor, 'CN')}，入住：${translatePhrase(formVal.moveInDate, 'CN')}。支持 ARC 登记。（${base}）`,
+      descUz: formVal.descUz.trim() || `[Tasdiqlangan uy] ${subUz}${addrEn} yaqinida. Qavat: ${translatePhrase(formVal.floor, 'UZ')}, Koʻchish: ${translatePhrase(formVal.moveInDate, 'UZ')}. ARC qoʻllab-quvvatlanadi. (${base})`
+    }
+  }
+
   const handleTranslate = () => {
-    const base = f.descKr.trim() || 'Clean and sunny full-option room.'
-    const addrNote = engAddr ? ` Located at ${engAddr}.` : ''
-    setF({
-      ...f,
-      descEn: `[Verified Expat Listing] ${base} Conveniently located near ${f.subway}. Floor: ${f.floor}, Move-in: ${f.moveInDate}. ARC address registration supported.${addrNote}`
-    })
+    const translated = buildMultiLangDescriptions({ ...f, descEn: '', descVn: '', descTh: '', descCn: '', descUz: '' }, engAddr)
+    setF({ ...f, ...translated })
   }
 
   const handleFiles = (e) => {
@@ -307,7 +324,11 @@ export default function RealtorPortal({
       options: Array.isArray(item.options) ? item.options : ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
       tags: Array.isArray(item.tags) ? item.tags : ['English-Speaking Agent', 'ARC 전입신고'],
       descKr: item.description_kr || '',
-      descEn: item.description_en || ''
+      descEn: item.description_en || '',
+      descVn: item.description_vn || '',
+      descTh: item.description_th || '',
+      descCn: item.description_cn || '',
+      descUz: item.description_uz || ''
     })
     const existingImgs = Array.isArray(item.images) && item.images.length > 0
       ? item.images
@@ -351,6 +372,8 @@ export default function RealtorPortal({
       const coords = CITY_COORDS[f.city] || { lat: 37.5665, lng: 126.9780 }
       const propMap = { '원룸': 'Studio', '투룸': 'Apartment', '오피스텔': 'Officetel', '아파트': 'Apartment' }
 
+      const translatedDescs = buildMultiLangDescriptions(f, engAddr)
+
       const payload = {
         title: f.title.trim(),
         city: f.city,
@@ -366,7 +389,11 @@ export default function RealtorPortal({
         area_m2: Number(f.areaM2) || 23.0,
         tags: f.tags,
         description_kr: f.descKr,
-        description_en: f.descEn.trim() || `${f.descKr} (${engAddr || f.neighborhood})`,
+        description_en: translatedDescs.descEn,
+        description_vn: translatedDescs.descVn,
+        description_th: translatedDescs.descTh,
+        description_cn: translatedDescs.descCn,
+        description_uz: translatedDescs.descUz,
         image_url: validUrls.length === 1 ? validUrls[0] : JSON.stringify(validUrls),
         extra_info: {
           floor: f.floor,
@@ -797,11 +824,11 @@ export default function RealtorPortal({
               <div className="flex items-center justify-between">
                 <label className="font-bold text-slate-700">매물 설명 (한국어 & 영문 자동 번역)</label>
                 <button type="button" onClick={handleTranslate} className="text-teal-700 font-bold flex items-center gap-1 text-[11px] bg-teal-50 px-2.5 py-1 rounded border border-teal-200">
-                  <Sparkles size={12} /> AI 한·영 자동 번역
+                  <Sparkles size={12} /> AI 6개국어 자동 번역 (EN/VN/TH/CN/UZ)
                 </button>
               </div>
               <textarea rows={2} value={f.descKr} onChange={(e) => setF({ ...f, descKr: e.target.value })} className="w-full p-2.5 border rounded-lg" />
-              <textarea rows={2} value={f.descEn} onChange={(e) => setF({ ...f, descEn: e.target.value })} placeholder="영문 번역 결과" className="w-full p-2.5 border rounded-lg bg-slate-50" />
+              <textarea rows={2} value={f.descEn} onChange={(e) => setF({ ...f, descEn: e.target.value })} placeholder="영문 번역 결과 (저장 시 VN/TH/CN/UZ 자동 포함)" className="w-full p-2.5 border rounded-lg bg-slate-50" />
             </div>
 
             <div className="flex gap-2">

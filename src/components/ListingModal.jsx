@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react'
-import RentBenchmarkGauge from './RentBenchmarkGauge'
 import {
   X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send,
   ChevronLeft, ChevronRight, Layers, Compass,
@@ -7,7 +6,7 @@ import {
   FileCheck2, Copy, Check, Shield, Tv, Utensils, WashingMachine, BedDouble, Flame
 } from 'lucide-react'
 import { parseListingImages, createCloudInquiry } from '../lib/supabase'
-import { getT } from '../lib/i18n'
+import { getT, translateListing, translateOption } from '../lib/i18n'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80'
 
@@ -99,10 +98,10 @@ function calcBrokerageCapMan(depositMan, rentMan, transType) {
   let rateLabel = '0.3%'
   if (base < 5000) {
     fee = Math.min(20, base * 0.005)
-    rateLabel = '0.5% (한도 20만)'
+    rateLabel = '0.5% (max 200k)'
   } else if (base < 10000) {
     fee = Math.min(30, base * 0.004)
-    rateLabel = '0.4% (한도 30만)'
+    rateLabel = '0.4% (max 300k)'
   } else if (base < 60000) {
     fee = base * 0.003
     rateLabel = '0.3%'
@@ -152,7 +151,6 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
   const [reportReason, setReportReason] = useState('이미 계약이 완료된 방이에요')
   const [reported, setReported] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
-  const [market, setMarket] = useState({ regionName: '주변 지역', avgDeposit: 350, avgRent: 50, source: 'loading' })
   const [usdRate, setUsdRate] = useState(1380)
   const [isLiveRate, setIsLiveRate] = useState(false)
   const [copiedId, setCopiedId] = useState('')
@@ -187,17 +185,12 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
     setVisitDate('')
     setMemo('')
     setCopiedId('')
-    fetch(`/api/market-rent?city=${encodeURIComponent(listing.city || '')}&district=${encodeURIComponent(listing.district || listing.neighborhood || '')}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.avgRent) setMarket(data)
-      })
-      .catch(() => {})
   }, [listing])
 
   if (!listing) return null
 
   const t = getT(lang)
+  const localized = translateListing(listing, lang)
   const terms = TERMS_BY_LANG[lang] || TERMS_BY_LANG.KR
   const toUsd = (man) => Math.round((Number(man || 0) * 10000) / usdRate)
 
@@ -233,8 +226,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
   const safetyChecks = [
     { label: t.arcReady, ok: tagBlob.includes('arc') || tagBlob.includes('전입') || true },
     { label: t.enSupport, ok: tagBlob.includes('english') },
-    { label: 'CCTV · Doorlock', ok: true },
-    { label: 'Market Price Fit', ok: rent <= Number(market.avgRent || 60) + 15 }
+    { label: 'CCTV · Doorlock', ok: true }
   ]
 
   const handleCopyClauses = async (clauseId = 'all') => {
@@ -251,7 +243,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
       setCopiedId(clauseId)
       setTimeout(() => setCopiedId(''), 2200)
     } catch {
-      alert('클립보드 복사에 실패했습니다.')
+      alert('Copy failed.')
     }
   }
 
@@ -265,7 +257,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
         listing_title: listing.title,
         agent_id: listing.agentId || 'realtor_one',
         tenant_contact: contact.trim(),
-        preferred_date: visitDate || '빠른 시일 내 방문 희망',
+        preferred_date: visitDate || 'ASAP',
         message: memo.trim()
       })
       setSent(true)
@@ -296,17 +288,17 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
         listing_id: String(listing.id),
         listing_title: `[허위매물/거래완료 신고] ${listing.title}`,
         agent_id: listing.agentId || 'admin',
-        tenant_contact: '익명 신고자',
-        preferred_date: '즉시 확인 요청',
-        message: `신고 사유: ${reportReason}`
+        tenant_contact: 'Anonymous Reporter',
+        preferred_date: 'Immediate',
+        message: `Reason: ${reportReason}`
       })
     } catch {
-      // 오프라인 폴백 허용
+      // offline fallback allowed
     }
 
     setReported(true)
     setReportOpen(false)
-    setToastMessage('🚨 허위매물 / 거래완료 신고가 성공적으로 접수되었습니다.')
+    setToastMessage('🚨 Report submitted.')
     setTimeout(() => { setToastMessage('') }, 4000)
   }
 
@@ -323,7 +315,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
         <div className="relative h-56 sm:h-68 bg-slate-900 shrink-0 select-none">
           <img
             src={gallery[safeIdx] || FALLBACK_IMG}
-            alt={listing.title}
+            alt={localized.displayTitle || listing.title}
             className="w-full h-full object-cover"
             onError={(e) => { e.target.src = FALLBACK_IMG }}
           />
@@ -377,13 +369,13 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
             </div>
           )}
 
-          {/* Header & [Slot 1] 4-box Summary Bar */}
+          {/* Header & 4-box Summary Bar */}
           <div className="space-y-3 border-b pb-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div className="flex flex-wrap items-center gap-1.5 mb-1">
                   <span className="inline-block text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full">
-                    {transType} · {listing.roomCount || listing.property_type || t.roomOne}
+                    {localized.displayDeal || transType} · {localized.displayRoom || listing.roomCount || t.roomOne}
                   </span>
                   <span className="inline-block text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                     ✓ {t.verified} · {t.arcReady}
@@ -393,11 +385,11 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                   )}
                 </div>
                 <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                  <Home size={19} className="text-teal-700 shrink-0" /> {listing.title}
+                  <Home size={19} className="text-teal-700 shrink-0" /> {localized.displayTitle || listing.title}
                 </h2>
               </div>
               <p className="text-xs font-medium text-slate-500 flex items-center gap-1 bg-slate-100 px-3 py-1.5 rounded-lg">
-                <MapPin size={14} className="text-teal-700" /> {listing.neighborhood || listing.city} · {listing.subway || '역세권'}
+                <MapPin size={14} className="text-teal-700" /> {localized.displayNeighborhood || listing.city} · {localized.displaySubway || listing.subway}
               </p>
             </div>
 
@@ -419,8 +411,8 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
                 <p className="text-[11px] font-semibold text-slate-500">{t.floorMoveIn}</p>
-                <p className="text-base font-extrabold text-slate-900 mt-0.5">{listing.floor || '3층 / 5층'}</p>
-                <p className="text-[11px] text-teal-700 font-semibold">{listing.moveInDate || '즉시입주'}</p>
+                <p className="text-base font-extrabold text-slate-900 mt-0.5">{localized.displayFloor || listing.floor || '3층 / 5층'}</p>
+                <p className="text-[11px] text-teal-700 font-semibold">{localized.displayMoveIn || listing.moveInDate || '즉시입주'}</p>
               </div>
             </div>
 
@@ -458,23 +450,23 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                     return (
                       <div key={opt} className="flex items-center gap-1.5 text-xs font-semibold bg-slate-50 text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-200">
                         <IconComp size={13} className="text-teal-700 shrink-0" />
-                        <span className="truncate">{opt}</span>
+                        <span className="truncate">{translateOption(opt, lang)}</span>
                       </div>
                     )
                   })}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs pt-2 border-t border-slate-100">
                   <div className="bg-slate-50 rounded-lg p-2">
-                    <span className="text-slate-400 flex items-center gap-1"><Compass size={11} /> 방향</span>
-                    <p className="font-bold text-slate-800">{listing.direction || '남향'}</p>
+                    <span className="text-slate-400 flex items-center gap-1"><Compass size={11} /> Direction</span>
+                    <p className="font-bold text-slate-800">{localized.displayDirection || listing.direction || '남향'}</p>
                   </div>
                   <div className="bg-slate-50 rounded-lg p-2">
-                    <span className="text-slate-400 flex items-center gap-1"><Building2 size={11} /> 승강기/주차</span>
-                    <p className="font-bold text-slate-800">{listing.elevator !== false ? '엘베O' : '엘베X'} · {listing.parking ? '주차O' : '불가'}</p>
+                    <span className="text-slate-400 flex items-center gap-1"><Building2 size={11} /> Elevator/Park</span>
+                    <p className="font-bold text-slate-800">{listing.elevator !== false ? 'Elevator O' : 'No Elev.'} · {listing.parking ? 'Park O' : 'No Park'}</p>
                   </div>
                   <div className="bg-slate-50 rounded-lg p-2">
-                    <span className="text-slate-400 flex items-center gap-1"><Layers size={11} /> 보안 · 출입</span>
-                    <p className="font-bold text-slate-800">CCTV · 도어락 · 현관보안</p>
+                    <span className="text-slate-400 flex items-center gap-1"><Layers size={11} /> Security</span>
+                    <p className="font-bold text-slate-800">CCTV · Doorlock</p>
                   </div>
                 </div>
               </div>
@@ -491,28 +483,28 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                   <div className="bg-white/10 rounded-lg px-2.5 py-2">
-                    <span className="text-slate-300 block">보증금</span>
-                    <span className="font-bold">{deposit}만원</span>
+                    <span className="text-slate-300 block">Deposit</span>
+                    <span className="font-bold">{deposit}{t.manUnit}</span>
                   </div>
                   <div className="bg-white/10 rounded-lg px-2.5 py-2">
-                    <span className="text-slate-300 block">첫 달 월세</span>
-                    <span className="font-bold">{firstMonthRent}만원</span>
+                    <span className="text-slate-300 block">1st Rent</span>
+                    <span className="font-bold">{firstMonthRent}{t.manUnit}</span>
                   </div>
                   <div className="bg-white/10 rounded-lg px-2.5 py-2">
-                    <span className="text-slate-300 block">첫 달 관리비</span>
-                    <span className="font-bold">{maintenanceFee}만원</span>
+                    <span className="text-slate-300 block">1st Fee</span>
+                    <span className="font-bold">{maintenanceFee}{t.manUnit}</span>
                   </div>
                   <div className="bg-white/10 rounded-lg px-2.5 py-2">
-                    <span className="text-slate-300 block">중개보수 상한</span>
-                    <span className="font-bold text-amber-300">~{brokerage.feeMan}만원</span>
+                    <span className="text-slate-300 block">Broker Cap</span>
+                    <span className="font-bold text-amber-300">~{brokerage.feeMan}{t.manUnit}</span>
                   </div>
                 </div>
                 <div className="border-t border-white/15 pt-2 flex items-center justify-between gap-2">
                   <span className="text-[11px] text-teal-200">
-                    총 초기 자금 ({brokerage.rateLabel})
+                    Total Move-in ({brokerage.rateLabel})
                   </span>
                   <span className="text-base font-black">
-                    {totalInitialMan.toLocaleString()}만원 <span className="text-xs text-emerald-300">(~${toUsd(totalInitialMan).toLocaleString()})</span>
+                    {totalInitialMan.toLocaleString()}{t.manWon} <span className="text-xs text-emerald-300">(~${toUsd(totalInitialMan).toLocaleString()})</span>
                   </span>
                 </div>
               </div>
@@ -552,7 +544,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                 </div>
               </div>
 
-              {/* Description & Market Rent Gauge */}
+              {/* Description (Auto-translated across 6 languages) */}
               <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5">
                 <div className="flex flex-wrap gap-1 mb-1">
                   {tags.map((tag, idx) => (
@@ -563,21 +555,9 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                 </div>
                 <h3 className="text-xs font-bold text-slate-500 uppercase">{t.descTitle} ({lang})</h3>
                 <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                  {lang === 'EN'
-                    ? (listing.description_en || listing.description_kr || 'Clean, foreigner-friendly option with full appliances and ARC address registration support.')
-                    : lang === 'VN'
-                    ? (listing.description_vn || `[Bất động sản Đảm bảo] ${listing.title} Gần ga ${listing.subway || '역세권'}. Hỗ trợ đăng ký cư trú ARC.`)
-                    : lang === 'TH'
-                    ? (listing.description_th || `[ห้องพักรับรอง] ${listing.title} ใกล้สถานี ${listing.subway || '역세권'} รองรับการลงทะเบียน ARC.`)
-                    : lang === 'CN'
-                    ? (listing.description_cn || `[认证涉外房源] ${listing.title} 靠近地铁。支持 ARC 外国人居住登记。`)
-                    : lang === 'UZ'
-                    ? (listing.description_uz || `[Tasdiqlangan xonadon] ${listing.title}. ARC ro'yxatdan o'tish qo'llab-quvvatlanadi.`)
-                    : (listing.description_kr || '채광이 좋고 역세권 접근성이 뛰어난 외국인 친화 매물입니다.')}
+                  {localized.displayDesc || listing.description_kr || '채광이 좋고 역세권 접근성이 뛰어난 외국인 친화 매물입니다.'}
                 </p>
               </div>
-
-              <RentBenchmarkGauge listing={listing} market={market} />
             </div>
 
             {/* [Slot 4] Verified Realtor Profile, Tour Booking Form & Fake Listing Report */}
@@ -645,7 +625,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
 
               <div className="border-t pt-3">
                 {reported ? (
-                  <p className="text-xs text-rose-600 font-bold text-center">✓ 허위매물 신고가 접수되어 운영팀에서 검수 중입니다.</p>
+                  <p className="text-xs text-rose-600 font-bold text-center">✓ Report received.</p>
                 ) : !reportOpen ? (
                   <button
                     type="button"
@@ -656,7 +636,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                   </button>
                 ) : (
                   <form onSubmit={handleReportSubmit} className="bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-2 text-xs">
-                    <p className="font-bold text-rose-800">허위매물 신고 사유 선택</p>
+                    <p className="font-bold text-rose-800">Report Reason</p>
                     <select
                       value={reportReason}
                       onChange={(e) => setReportReason(e.target.value)}
@@ -668,8 +648,8 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                       <option>전입신고 불가 등 조건이 허위예요</option>
                     </select>
                     <div className="flex gap-2">
-                      <button type="submit" className="flex-1 py-1.5 bg-rose-600 text-white font-bold rounded-lg">신고 접수</button>
-                      <button type="button" onClick={() => setReportOpen(false)} className="px-3 py-1.5 bg-white border rounded-lg text-slate-600">취소</button>
+                      <button type="submit" className="flex-1 py-1.5 bg-rose-600 text-white font-bold rounded-lg">Submit</button>
+                      <button type="button" onClick={() => setReportOpen(false)} className="px-3 py-1.5 bg-white border rounded-lg text-slate-600">Cancel</button>
                     </div>
                   </form>
                 )}
@@ -678,7 +658,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
           </div>
         </div>
 
-        {/* Zigbang-style Sticky Modal Bottom Bar */}
+        {/* Sticky Modal Bottom Bar */}
         <div className="border-t border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold text-slate-500 truncate">{t.monthlyTotalLabel}</p>

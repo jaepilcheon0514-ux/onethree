@@ -60,3 +60,27 @@
 .onethree-map-pin.is-contracted {
   background-color: #64748b;
 }
+
+.onethree-city-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #334155;
+  background-color: rgba(255, 255, 255, 0.88);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.onethree-city-label:hover {
+  color: #0f766e;
+  border-color: #0f766e;
+  background-color: #ffffff;
+}

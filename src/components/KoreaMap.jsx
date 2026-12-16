@@ -2,19 +2,54 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { MapPin, DollarSign, RotateCcw, ArrowRight, Plus, Minus } from 'lucide-react'
-import { getT } from '../lib/i18n'
+import { getT, CITY_LABELS, translateListing } from '../lib/i18n'
 import { parseListingImages } from '../lib/supabase'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=400&q=80'
 
+const SOUTH_KOREA_BOUNDS = [
+  [32.95, 124.5],
+  [38.68, 131.1]
+]
+
 const REGION_CENTERS = {
-  all: { center: [36.35, 127.85], zoom: 7 },
+  all: { center: [36.15, 127.85], zoom: 7 },
   capital: { center: [37.48, 126.95], zoom: 11 },
-  chungcheong: { center: [36.45, 127.38], zoom: 10 },
+  chungcheong: { center: [36.36, 127.38], zoom: 11 },
   gyeongbuk: { center: [35.87, 128.58], zoom: 12 },
-  gyeongnam: { center: [35.18, 129.08], zoom: 11 },
+  gyeongnam: { center: [35.2, 129.08], zoom: 11 },
   jeolla: { center: [35.16, 126.85], zoom: 11 },
   jeju: { center: [33.42, 126.55], zoom: 10 }
+}
+
+const DISTRICT_CHIPS = {
+  capital: [
+    { id: '마포·홍대', center: [37.5602, 126.928], zoom: 14, kw: ['홍대', '연남'], labels: { KR: '서울 마포·홍대', EN: 'Seoul Mapo/Hongdae', VN: 'Seoul Hongdae', TH: 'โซล ฮงแด', CN: '首尔 麻浦·弘大', UZ: 'Seul Hongdae' } },
+    { id: '용산·이태원', center: [37.5345, 126.994], zoom: 14, kw: ['이태원', '용산'], labels: { KR: '서울 용산·이태원', EN: 'Seoul Yongsan/Itaewon', VN: 'Seoul Itaewon', TH: 'โซล อิแทวอน', CN: '首尔 龙山·梨泰院', UZ: 'Seul Itaewon' } },
+    { id: '강남구', center: [37.498, 127.0276], zoom: 14, kw: ['강남', '역삼'], labels: { KR: '서울 강남구', EN: 'Seoul Gangnam-gu', VN: 'Seoul Gangnam', TH: 'โซล กังนัม', CN: '首尔 江南区', UZ: 'Seul Gangnam' } },
+    { id: '성동·성수', center: [37.5496, 127.0508], zoom: 14, kw: ['성수'], labels: { KR: '서울 성동·성수', EN: 'Seoul Seongsu', VN: 'Seoul Seongsu', TH: 'โซล ซองซู', CN: '首尔 圣水洞', UZ: 'Seul Seongsu' } },
+    { id: '인천 연수·송도', center: [37.42, 126.67], zoom: 12, kw: ['송도', '인천'], labels: { KR: '인천 연수·송도', EN: 'Incheon Songdo', VN: 'Incheon Songdo', TH: 'อินชอน ซงโด', CN: '仁川 松岛', UZ: 'Incheon Songdo' } },
+    { id: '수원 영통구', center: [37.2635, 127.0284], zoom: 13, kw: ['수원', '영통', '경기'], labels: { KR: '수원시 영통구', EN: 'Suwon Yeongtong-gu', VN: 'Suwon Yeongtong', TH: 'ซูวอน ยองทง', CN: '水原 灵通区', UZ: 'Suwon Yeongtong' } }
+  ],
+  chungcheong: [
+    { id: '대전 유성구', center: [36.3504, 127.36], zoom: 12, kw: ['유성', '대전'], labels: { KR: '대전 유성구', EN: 'Daejeon Yuseong-gu', VN: 'Daejeon Yuseong', TH: 'แทจอน ยูซอง', CN: '大田 儒城区', UZ: 'Daejeon Yuseong' } }
+  ],
+  gyeongbuk: [
+    { id: '대구 북구(경북대)', center: [35.888, 128.61], zoom: 13, kw: ['경북대', '산격', '북구'], labels: { KR: '대구 북구(경북대)', EN: 'Daegu Buk-gu (KNU)', VN: 'Daegu Buk-gu (KNU)', TH: 'แทกู บุกกู (KNU)', CN: '大邱 北区(庆北大)', UZ: 'Daegu Buk-gu (KNU)' } },
+    { id: '대구 달서구(계명대)', center: [35.8554, 128.4875], zoom: 13, kw: ['계명대', '달서', '신당'], labels: { KR: '대구 달서구(계명대)', EN: 'Daegu Dalseo (Keimyung)', VN: 'Daegu Dalseo', TH: 'แทกู ดัลซอ', CN: '大邱 达西区(启明大)', UZ: 'Daegu Dalseo' } },
+    { id: '대구 중구(반월당)', center: [35.8671, 128.6066], zoom: 13, kw: ['반월당', '중구', '삼덕'], labels: { KR: '대구 중구(반월당)', EN: 'Daegu Jung-gu', VN: 'Daegu Jung-gu', TH: 'แทกู จุงกู', CN: '大邱 中区(半月堂)', UZ: 'Daegu Jung-gu' } },
+    { id: '대구 서구', center: [35.865, 128.56], zoom: 13, kw: ['원대', '서구', '비산'], labels: { KR: '대구 서구', EN: 'Daegu Seo-gu', VN: 'Daegu Seo-gu', TH: 'แทกู ซอกู', CN: '大邱 西区', UZ: 'Daegu Seo-gu' } }
+  ],
+  gyeongnam: [
+    { id: '부산 해운대구', center: [35.163, 129.163], zoom: 13, kw: ['해운대'], labels: { KR: '부산 해운대구', EN: 'Busan Haeundae-gu', VN: 'Busan Haeundae', TH: 'ปูซาน แฮอุนแด', CN: '釜山 海云台区', UZ: 'Busan Haeundae' } },
+    { id: '부산 부산진구(서면)', center: [35.158, 129.059], zoom: 13, kw: ['서면'], labels: { KR: '부산 진구(서면)', EN: 'Busan Seomyeon', VN: 'Busan Seomyeon', TH: 'ปูซาน ซอมยอน', CN: '釜山 西面', UZ: 'Busan Seomyeon' } }
+  ],
+  jeolla: [
+    { id: '광주 서구', center: [35.152, 126.889], zoom: 12, kw: ['광주'], labels: { KR: '광주광역시', EN: 'Gwangju City', VN: 'TP Gwangju', TH: 'ควังจู', CN: '光州市', UZ: 'Gwangju' } }
+  ],
+  jeju: [
+    { id: '제주시 연동', center: [33.489, 126.498], zoom: 12, kw: ['제주', '연동'], labels: { KR: '제주시 연동', EN: 'Jeju City', VN: 'TP Jeju', TH: 'เมืองเชจู', CN: '济州市', UZ: 'Jeju shahri' } }
+  ]
 }
 
 const CITY_FALLBACK_COORDS = {
@@ -47,6 +82,7 @@ export default function KoreaMap({
   listings = [],
   selectedRegion = 'all',
   onSelectRegion,
+  onSelectDistrictKeywords,
   onSelectListing,
   hoveredListingId,
   highlightedId,
@@ -55,11 +91,12 @@ export default function KoreaMap({
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
+  const labelsLayerRef = useRef(null)
   const markersLayerRef = useRef(null)
-  const markersMapRef = useRef(new Map())
   const callbacksRef = useRef({ onSelectListing, onHoverListing })
 
   const [pinCurrency, setPinCurrency] = useState('KRW')
+  const [activeDistrictId, setActiveDistrictId] = useState('')
   const t = getT(lang)
   const activeId = hoveredListingId ?? highlightedId
 
@@ -77,34 +114,55 @@ export default function KoreaMap({
     { id: 'jeju', label: t.regionJeju }
   ]
 
+  const districtChips = useMemo(() => {
+    if (selectedRegion === 'all') {
+      return [
+        ...DISTRICT_CHIPS.capital.slice(0, 4),
+        ...DISTRICT_CHIPS.gyeongbuk.slice(0, 2),
+        ...DISTRICT_CHIPS.gyeongnam.slice(0, 1),
+        ...DISTRICT_CHIPS.jeju
+      ]
+    }
+    return DISTRICT_CHIPS[selectedRegion] || []
+  }, [selectedRegion])
+
   const activeListing = useMemo(
     () => listings.find((item) => item?.id === activeId) || null,
     [listings, activeId]
   )
 
+  const localizedPreview = activeListing ? translateListing(activeListing, lang) : null
   const activeThumb = activeListing
     ? activeListing.images?.[0] || parseListingImages(activeListing.image_url)[0] || FALLBACK_IMG
     : FALLBACK_IMG
 
-  // Initialize Leaflet Map once
+  // Initialize Leaflet Map restricted strictly to South Korea bounds
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
 
     const map = L.map(containerRef.current, {
       center: REGION_CENTERS.all.center,
       zoom: REGION_CENTERS.all.zoom,
+      minZoom: 7,
+      maxZoom: 18,
+      maxBounds: SOUTH_KOREA_BOUNDS,
+      maxBoundsViscosity: 1.0,
       zoomControl: false,
       attributionControl: true
     })
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    // Use label-free Voyager street tiles so translated city/district labels are rendered cleanly in active lang
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
       maxZoom: 19
     }).addTo(map)
 
-    const layer = L.layerGroup().addTo(map)
+    const labelsLayer = L.layerGroup().addTo(map)
+    const markersLayer = L.layerGroup().addTo(map)
     mapRef.current = map
-    markersLayerRef.current = layer
+    labelsLayerRef.current = labelsLayer
+    markersLayerRef.current = markersLayer
 
     const ro = new ResizeObserver(() => {
       map.invalidateSize()
@@ -115,15 +173,38 @@ export default function KoreaMap({
       ro.disconnect()
       map.remove()
       mapRef.current = null
+      labelsLayerRef.current = null
       markersLayerRef.current = null
-      markersMapRef.current.clear()
     }
   }, [])
+
+  // Render localized city/si/gun labels in the active language
+  useEffect(() => {
+    const layer = labelsLayerRef.current
+    const map = mapRef.current
+    if (!layer || !map) return
+
+    layer.clearLayers()
+    Object.entries(CITY_LABELS).forEach(([krKey, info]) => {
+      const label = info[lang] || info.EN || krKey
+      const icon = L.divIcon({
+        className: 'onethree-leaflet-icon',
+        html: `<div class="onethree-city-label">${label}</div>`,
+        iconSize: [0, 0]
+      })
+      const marker = L.marker([info.lat, info.lng], { icon, zIndexOffset: -100 })
+      marker.on('click', () => {
+        map.flyTo([info.lat, info.lng], 12, { duration: 0.6 })
+      })
+      marker.addTo(layer)
+    })
+  }, [lang])
 
   // Fly to region when selectedRegion changes
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
+    setActiveDistrictId('')
     const target = REGION_CENTERS[selectedRegion] || REGION_CENTERS.all
     map.flyTo(target.center, target.zoom, { duration: 0.6 })
   }, [selectedRegion])
@@ -134,7 +215,6 @@ export default function KoreaMap({
     if (!layer) return
 
     layer.clearLayers()
-    markersMapRef.current.clear()
 
     listings.forEach((item, idx) => {
       if (!item) return
@@ -163,7 +243,7 @@ export default function KoreaMap({
 
       const marker = L.marker(coords, {
         icon,
-        zIndexOffset: isActive ? 1000 : 0
+        zIndexOffset: isActive ? 1000 : 10
       })
 
       marker.on('click', () => {
@@ -183,27 +263,44 @@ export default function KoreaMap({
       })
 
       marker.addTo(layer)
-      markersMapRef.current.set(item.id, marker)
     })
   }, [listings, pinCurrency, activeId])
+
+  const handleDistrictClick = (chip) => {
+    const nextId = activeDistrictId === chip.id ? '' : chip.id
+    setActiveDistrictId(nextId)
+    if (nextId) {
+      mapRef.current?.flyTo(chip.center, chip.zoom, { duration: 0.6 })
+      if (onSelectDistrictKeywords) onSelectDistrictKeywords(chip.kw)
+    } else {
+      const target = REGION_CENTERS[selectedRegion] || REGION_CENTERS.all
+      mapRef.current?.flyTo(target.center, target.zoom, { duration: 0.6 })
+      if (onSelectDistrictKeywords) onSelectDistrictKeywords([])
+    }
+  }
 
   const handleZoomIn = () => mapRef.current?.zoomIn()
   const handleZoomOut = () => mapRef.current?.zoomOut()
   const handleResetView = () => {
+    setActiveDistrictId('')
+    if (onSelectDistrictKeywords) onSelectDistrictKeywords([])
     if (onSelectRegion) onSelectRegion('all')
     mapRef.current?.flyTo(REGION_CENTERS.all.center, REGION_CENTERS.all.zoom, { duration: 0.6 })
   }
 
   return (
     <div className="bg-white rounded-none lg:rounded-2xl border border-slate-200 h-full flex flex-col overflow-hidden shadow-sm">
-      {/* Top Region & Currency Toolbar */}
+      {/* Row 1: South Korea Regions + Currency Switch */}
       <div className="px-3 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
         <div className="flex items-center gap-1 shrink-0">
           {regions.map((reg) => (
             <button
               key={reg.id}
               type="button"
-              onClick={() => onSelectRegion && onSelectRegion(reg.id)}
+              onClick={() => {
+                if (onSelectDistrictKeywords) onSelectDistrictKeywords([])
+                onSelectRegion && onSelectRegion(reg.id)
+              }}
               className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition ${
                 selectedRegion === reg.id
                   ? 'bg-teal-700 text-white shadow-sm'
@@ -237,7 +334,34 @@ export default function KoreaMap({
         </div>
       </div>
 
-      {/* Real Leaflet Map Canvas */}
+      {/* Row 2: Localized Si·Gun·Gu (시·군·구) Quick Drill-down */}
+      {districtChips.length > 0 && (
+        <div className="px-3 py-1.5 bg-slate-50/90 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto shrink-0">
+          <span className="text-[10px] font-extrabold text-slate-400 shrink-0 uppercase">
+            {t.allDistricts}:
+          </span>
+          {districtChips.map((chip) => {
+            const isSel = activeDistrictId === chip.id
+            const label = chip.labels?.[lang] || chip.labels?.EN || chip.id
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => handleDistrictClick(chip)}
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap border transition ${
+                  isSel
+                    ? 'bg-slate-900 text-amber-300 border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-teal-500'
+                }`}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Real Leaflet South Korea Map Canvas */}
       <div className="relative flex-1 min-h-0 bg-slate-100">
         <div ref={containerRef} className="w-full h-full z-10" />
 
@@ -270,30 +394,34 @@ export default function KoreaMap({
           </button>
         </div>
 
-        {/* Pin Count Badge */}
+        {/* Pin Count & South Korea Map Badge */}
         <div className="absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur border border-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-700 shadow-sm flex items-center gap-1.5 pointer-events-none">
           <MapPin size={13} className="text-teal-700" />
-          <span>{t.pinsShown} {listings.length}{t.unitCount ? ` ${t.unitCount}` : ''}</span>
+          <span>{t.clickPinHint} · {t.pinsShown} {listings.length}{t.unitCount ? ` ${t.unitCount}` : ''}</span>
         </div>
 
-        {/* Floating Preview Card on Pin/Card Hover */}
-        {activeListing && (
+        {/* Translated Floating Preview Card on Pin/Card Hover */}
+        {activeListing && localizedPreview && (
           <div
             onClick={() => onSelectListing && onSelectListing(activeListing)}
             className="absolute bottom-3 right-3 z-20 w-72 bg-white text-slate-900 rounded-xl shadow-xl border border-slate-200 p-2.5 flex items-center gap-2.5 cursor-pointer hover:border-teal-500 transition"
           >
             <img
               src={activeThumb}
-              alt={activeListing.title}
+              alt={localizedPreview.displayTitle || activeListing.title}
               className="w-14 h-14 rounded-lg object-cover shrink-0 bg-slate-200"
               onError={(e) => { e.target.src = FALLBACK_IMG }}
             />
             <div className="flex-1 min-w-0 space-y-0.5">
-              <p className="text-[11px] font-bold text-slate-900 truncate">{activeListing.title}</p>
+              <p className="text-[11px] font-bold text-slate-900 truncate">
+                {localizedPreview.displayTitle || activeListing.title}
+              </p>
               <p className="text-xs font-black text-teal-800">
                 {activeListing.deposit} / {activeListing.monthly_rent}{t.manUnit} · ~${toUsd(Number(activeListing.monthly_rent || 0) + Number(activeListing.maintenance_fee || 0))}/mo
               </p>
-              <p className="text-[10px] text-slate-500 truncate">{activeListing.subway || activeListing.neighborhood}</p>
+              <p className="text-[10px] text-slate-500 truncate">
+                {localizedPreview.displaySubway || localizedPreview.displayNeighborhood || activeListing.city}
+              </p>
             </div>
             <ArrowRight size={15} className="text-teal-700 shrink-0" />
           </div>

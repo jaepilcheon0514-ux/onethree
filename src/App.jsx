@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft, BookOpen, Scale, X } from 'lucide-react'
+import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft, BookOpen, Scale, X, Plane } from 'lucide-react'
 import { KOREA_LISTINGS } from './data/koreaListings'
 import { fetchCloudListings, parseListingImages } from './lib/supabase'
-import { SUPPORTED_LANGS, getT } from './lib/i18n'
+import { SUPPORTED_LANGS, LANG_STORAGE_KEY, detectInitialLang, getT } from './lib/i18n'
 import KoreaMap from './components/KoreaMap'
 import FilterBar, { HUB_FILTERS } from './components/FilterBar'
 import RealtorPortal from './components/RealtorPortal'
@@ -10,6 +10,7 @@ import ListingModal from './components/ListingModal'
 import ListingCard from './components/ListingCard'
 import CompareModal from './components/CompareModal'
 import ExpatGuideModal from './components/ExpatGuideModal'
+import TravelPlannerModal from './components/TravelPlannerModal'
 import AboutPage from './pages/about/page'
 
 const AGENT_KEY = 'onethree_realtor_session'
@@ -53,7 +54,7 @@ function readStorage(key, fallback) {
 
 export default function App() {
   const [page, setPage] = useState('tenant')
-  const [lang, setLang] = useState('KR')
+  const [lang, setLang] = useState(() => detectInitialLang())
   const [agent, setAgent] = useState(() => readStorage(AGENT_KEY, null))
   const [cloudListings, setCloudListings] = useState([])
   const [cloudConnected, setCloudConnected] = useState(false)
@@ -70,14 +71,32 @@ export default function App() {
   const [compareIds, setCompareIds] = useState([])
   const [compareOpen, setCompareOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [travelOpen, setTravelOpen] = useState(false)
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [sortBy, setSortBy] = useState('newest')
   const [selectedRegion, setSelectedRegion] = useState('all')
+  const [districtKeywords, setDistrictKeywords] = useState([])
   const [selectedListing, setSelectedListing] = useState(null)
   const [hoveredListingId, setHoveredListingId] = useState(null)
   const [mobileView, setMobileView] = useState('list')
 
   const t = getT(lang)
+
+  // Keep <html lang> and page title synchronized with active/detected country language
+  useEffect(() => {
+    document.title = t.pageTitle || 'OneThree'
+    const htmlLangMap = { KR: 'ko', EN: 'en', VN: 'vi', TH: 'th', CN: 'zh-CN', UZ: 'uz' }
+    document.documentElement.lang = htmlLangMap[lang] || 'ko'
+  }, [lang, t.pageTitle])
+
+  const handleSelectLang = (nextLang) => {
+    setLang(nextLang)
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, nextLang)
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   const loadCloudData = async () => {
     try {
@@ -105,6 +124,11 @@ export default function App() {
       if (selectedRegion !== 'all') {
         const cities = REGION_CITIES[selectedRegion] || []
         if (!cities.some((c) => (item.city || '').includes(c))) return false
+      }
+
+      if (districtKeywords.length > 0) {
+        const dBlob = `${item.title || ''} ${item.city || ''} ${item.district || ''} ${item.neighborhood || ''} ${item.subway || ''}`.toLowerCase()
+        if (!districtKeywords.some((kw) => dBlob.includes(kw.toLowerCase()))) return false
       }
 
       if (filters.city !== '전체' && !(item.city || '').includes(filters.city)) return false
@@ -170,7 +194,7 @@ export default function App() {
       sorted.sort((a, b) => Number(b.area_m2 || 0) - Number(a.area_m2 || 0))
     }
     return sorted
-  }, [allListings, wishlistOnly, wishlist, recentOnly, recentIds, selectedRegion, filters, sortBy])
+  }, [allListings, wishlistOnly, wishlist, recentOnly, recentIds, selectedRegion, districtKeywords, filters, sortBy])
 
   const compareItems = useMemo(
     () => allListings.filter((item) => compareIds.includes(item.id)),
@@ -201,18 +225,21 @@ export default function App() {
   const handleSetFilters = (next) => {
     if (next.city !== filters.city || next.hub !== filters.hub) {
       setSelectedRegion('all')
+      setDistrictKeywords([])
     }
     setFilters(next)
   }
 
   const handleSelectRegion = (reg) => {
     setSelectedRegion(reg)
+    setDistrictKeywords([])
     setFilters((prev) => ({ ...prev, city: '전체', hub: '' }))
   }
 
   const handleReset = () => {
     setFilters(DEFAULT_FILTERS)
     setSelectedRegion('all')
+    setDistrictKeywords([])
     setWishlistOnly(false)
     setRecentOnly(false)
     setSortBy('newest')
@@ -236,7 +263,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden">
-      {/* Clean Zigbang-Style White Proptech Header */}
+      {/* Clean White Proptech Header */}
       <header className="bg-white border-b border-slate-200 text-slate-900 px-3 sm:px-5 h-auto min-h-[56px] lg:h-14 flex items-center z-40 shrink-0 py-2 lg:py-0">
         <div className="w-full flex flex-wrap items-center justify-between gap-2">
           <div
@@ -266,7 +293,7 @@ export default function App() {
                     <button
                       key={l}
                       type="button"
-                      onClick={() => setLang(l)}
+                      onClick={() => handleSelectLang(l)}
                       className={`px-1.5 sm:px-2 py-1 rounded-md transition ${
                         lang === l ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-500 hover:text-slate-900'
                       }`}
@@ -275,6 +302,16 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+
+                {/* Unobtrusive Travel Planner Button */}
+                <button
+                  type="button"
+                  onClick={() => setTravelOpen(true)}
+                  className="flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition"
+                >
+                  <Plane size={13} className="text-sky-600" />
+                  <span>{t.travelBtn}</span>
+                </button>
 
                 <button
                   type="button"
@@ -357,7 +394,7 @@ export default function App() {
             />
           )}
 
-          {/* Full-Screen Split: Clean Left Feed (w-[420px]) + Real Leaflet Map (flex-1) */}
+          {/* Full-Screen Split: Left Feed (w-[420px]) + Real South Korea Map (flex-1) */}
           <main className="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-112px)] min-w-0">
             <section
               className={`${
@@ -373,7 +410,6 @@ export default function App() {
                   />
                 ) : (
                   <>
-                    {/* Subtle Expat Trust Strip */}
                     <div className="bg-teal-50/80 border border-teal-100 text-teal-900 rounded-xl px-3 py-2 text-[11px] font-semibold flex items-center justify-between gap-2">
                       <span className="truncate">{t.trustBanner}</span>
                       <button
@@ -479,6 +515,7 @@ export default function App() {
                 listings={filteredListings}
                 selectedRegion={selectedRegion}
                 onSelectRegion={handleSelectRegion}
+                onSelectDistrictKeywords={setDistrictKeywords}
                 onSelectListing={handleOpenListing}
                 hoveredListingId={hoveredListingId}
                 onHoverListing={setHoveredListingId}
@@ -527,6 +564,18 @@ export default function App() {
       )}
 
       <ExpatGuideModal isOpen={guideOpen} onClose={() => setGuideOpen(false)} lang={lang} />
+
+      <TravelPlannerModal
+        isOpen={travelOpen}
+        onClose={() => setTravelOpen(false)}
+        lang={lang}
+        onSelectCityListings={(city) => {
+          setPage('tenant')
+          setFilters((prev) => ({ ...prev, city, hub: '' }))
+          setSelectedRegion('all')
+          setDistrictKeywords([])
+        }}
+      />
     </div>
   )
 }

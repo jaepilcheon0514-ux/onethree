@@ -1,7 +1,7 @@
 import React from 'react'
 import { X, Scale, CheckCircle2, XCircle, Trash2 } from 'lucide-react'
 import { parseListingImages } from '../lib/supabase'
-import { getT } from '../lib/i18n'
+import { getT, translateListing } from '../lib/i18n'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=600&q=80'
 
@@ -20,10 +20,6 @@ export default function CompareModal({ items = [], onClose, onRemove, onSelectLi
       )
     },
     {
-      label: '월 관리비 (Fee)',
-      render: (item) => `${Number(item?.maintenance_fee || 0)}${t.manWon}`
-    },
-    {
       label: t.monthlyTotalLabel,
       render: (item) => (
         <span className="font-extrabold text-rose-600">
@@ -37,18 +33,27 @@ export default function CompareModal({ items = [], onClose, onRemove, onSelectLi
     },
     {
       label: `${t.allRooms} / ${t.allDeals}`,
-      render: (item) => `${item?.roomCount || item?.property_type || t.roomOne} · ${item?.transaction_type || t.dealWolse}`
+      render: (item) => {
+        const tr = translateListing(item, lang)
+        return `${tr.displayRoom || item?.roomCount || t.roomOne} · ${tr.displayDeal || item?.transaction_type || t.dealWolse}`
+      }
     },
     {
       label: t.floorMoveIn,
-      render: (item) => `${item?.floor || '3층 / 5층'} · ${item?.direction || '남향'}`
+      render: (item) => {
+        const tr = translateListing(item, lang)
+        return `${tr.displayFloor || item?.floor || '3층'} · ${tr.displayDirection || item?.direction || '남향'}`
+      }
     },
     {
-      label: '위치 / 역세권',
-      render: (item) => `${item?.neighborhood || item?.city || '서울'} (${item?.subway || '역세권'})`
+      label: 'Location / Subway',
+      render: (item) => {
+        const tr = translateListing(item, lang)
+        return `${tr.displayNeighborhood || item?.city} (${tr.displaySubway || item?.subway || ''})`
+      }
     },
     {
-      label: '엘리베이터 (Elevator)',
+      label: 'Elevator',
       render: (item) =>
         item?.elevator !== false ? (
           <span className="inline-flex items-center gap-1 text-emerald-700 font-bold"><CheckCircle2 size={14} /> O</span>
@@ -57,13 +62,13 @@ export default function CompareModal({ items = [], onClose, onRemove, onSelectLi
         )
     },
     {
-      label: 'ARC 전입신고',
+      label: 'ARC Registration',
       render: (item) => {
         const tagStr = `${Array.isArray(item?.tags) ? item.tags.join(' ') : ''} ${item?.expat_tags || ''}`
         return tagStr.includes('ARC') || tagStr.includes('전입') ? (
           <span className="inline-flex items-center gap-1 text-teal-700 font-bold"><CheckCircle2 size={14} /> OK</span>
         ) : (
-          <span className="text-slate-500">문의 필요</span>
+          <span className="text-slate-500">-</span>
         )
       }
     }
@@ -90,15 +95,16 @@ export default function CompareModal({ items = [], onClose, onRemove, onSelectLi
           <table className="w-full text-xs sm:text-sm border-collapse min-w-[540px]">
             <thead>
               <tr>
-                <th className="w-36 p-3 text-left bg-slate-50 border border-slate-200 font-bold text-slate-600">{t.compare}</th>
+                <th className="w-36 p-3 text-left bg-slate-50 border border-slate-200 font-bold text-slate-600">{t.compareShort}</th>
                 {items.map((item) => {
                   const thumb = item?.images?.[0] || parseListingImages(item?.image_url)[0] || FALLBACK_IMG
+                  const tr = translateListing(item, lang)
                   return (
                     <th key={item.id} className="p-3 border border-slate-200 bg-white align-top text-left">
                       <div className="relative h-28 rounded-lg overflow-hidden mb-2 bg-slate-200">
                         <img
                           src={thumb}
-                          alt={item?.title || 'Listing'}
+                          alt={tr.displayTitle || item?.title || 'Listing'}
                           className="w-full h-full object-cover"
                           onError={(e) => { e.target.src = FALLBACK_IMG }}
                         />
@@ -110,7 +116,7 @@ export default function CompareModal({ items = [], onClose, onRemove, onSelectLi
                           <Trash2 size={12} />
                         </button>
                       </div>
-                      <p className="font-extrabold text-slate-900 line-clamp-2 leading-snug">{item?.title}</p>
+                      <p className="font-extrabold text-slate-900 line-clamp-2 leading-snug">{tr.displayTitle || item?.title}</p>
                     </th>
                   )
                 })}

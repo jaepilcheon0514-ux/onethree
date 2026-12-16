@@ -1,15 +1,191 @@
 export const SUPPORTED_LANGS = ['KR', 'EN', 'VN', 'TH', 'CN', 'UZ']
+export const LANG_STORAGE_KEY = 'onethree_lang'
+
+export function detectInitialLang() {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const urlLang = (params.get('lang') || '').toUpperCase()
+    if (SUPPORTED_LANGS.includes(urlLang)) return urlLang
+
+    const saved = localStorage.getItem(LANG_STORAGE_KEY)
+    if (saved && SUPPORTED_LANGS.includes(saved)) return saved
+
+    const navLangs = Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : [navigator.language || 'ko']
+
+    for (const raw of navLangs) {
+      const code = String(raw || '').toLowerCase()
+      if (code.startsWith('vi')) return 'VN'
+      if (code.startsWith('th')) return 'TH'
+      if (code.startsWith('zh')) return 'CN'
+      if (code.startsWith('uz')) return 'UZ'
+      if (code.startsWith('en')) return 'EN'
+      if (code.startsWith('ko')) return 'KR'
+    }
+  } catch {
+    // fallback safely
+  }
+  return 'KR'
+}
+
+export const CITY_LABELS = {
+  '서울': { KR: '서울', EN: 'Seoul', VN: 'Seoul', TH: 'โซล', CN: '首尔', UZ: 'Seul', lat: 37.5665, lng: 126.978 },
+  '인천': { KR: '인천', EN: 'Incheon', VN: 'Incheon', TH: 'อินชอน', CN: '仁川', UZ: 'Incheon', lat: 37.4563, lng: 126.7052 },
+  '수원': { KR: '수원', EN: 'Suwon', VN: 'Suwon', TH: 'ซูวอน', CN: '水原', UZ: 'Suwon', lat: 37.2636, lng: 127.0286 },
+  '대전': { KR: '대전', EN: 'Daejeon', VN: 'Daejeon', TH: 'แทจอน', CN: '大田', UZ: 'Daejeon', lat: 36.3504, lng: 127.3845 },
+  '대구': { KR: '대구', EN: 'Daegu', VN: 'Daegu', TH: 'แทกู', CN: '大邱', UZ: 'Daegu', lat: 35.8714, lng: 128.6014 },
+  '부산': { KR: '부산', EN: 'Busan', VN: 'Busan', TH: 'ปูซาน', CN: '釜山', UZ: 'Busan', lat: 35.1796, lng: 129.0756 },
+  '광주': { KR: '광주', EN: 'Gwangju', VN: 'Gwangju', TH: 'ควังจู', CN: '光州', UZ: 'Gwangju', lat: 35.1595, lng: 126.8526 },
+  '제주': { KR: '제주', EN: 'Jeju', VN: 'Jeju', TH: 'เชจู', CN: '济州', UZ: 'Jeju', lat: 33.4996, lng: 126.5312 }
+}
+
+const PHRASE_MAP = {
+  '홍대입구': { EN: 'Hongik Univ.', VN: 'ĐH Hongik', TH: 'ม.ฮงอิก', CN: '弘大入口', UZ: 'Hongik Univ.' },
+  '홍대': { EN: 'Hongdae', VN: 'Hongdae', TH: 'ฮงแด', CN: '弘大', UZ: 'Hongdae' },
+  '연남동': { EN: 'Yeonnam-dong', VN: 'Yeonnam-dong', TH: 'ยอนนัมดง', CN: '延南洞', UZ: 'Yeonnam-dong' },
+  '연남로': { EN: 'Yeonnam-ro', VN: 'Yeonnam-ro', TH: 'ยอนนัมโร', CN: '延南路', UZ: 'Yeonnam-ro' },
+  '이태원': { EN: 'Itaewon', VN: 'Itaewon', TH: 'อิแทวอน', CN: '梨泰院', UZ: 'Itaewon' },
+  '강남역': { EN: 'Gangnam Stn.', VN: 'Ga Gangnam', TH: 'สถานีกังนัม', CN: '江南站', UZ: 'Gangnam bekati' },
+  '강남구': { EN: 'Gangnam-gu', VN: 'Quận Gangnam', TH: 'เขตกังนัม', CN: '江南区', UZ: 'Gangnam tumani' },
+  '역삼동': { EN: 'Yeoksam-dong', VN: 'Yeoksam-dong', TH: 'ยอกซัมดง', CN: '驿三洞', UZ: 'Yeoksam-dong' },
+  '성수동': { EN: 'Seongsu-dong', VN: 'Seongsu-dong', TH: 'ซองซูดง', CN: '圣水洞', UZ: 'Seongsu-dong' },
+  '성수역': { EN: 'Seongsu Stn.', VN: 'Ga Seongsu', TH: 'สถานีซองซู', CN: '圣水站', UZ: 'Seongsu bekati' },
+  '송도국제도시': { EN: 'Songdo Intl. City', VN: 'TP Quốc tế Songdo', TH: 'ซงโด', CN: '松岛国际城', UZ: 'Songdo' },
+  '송도': { EN: 'Songdo', VN: 'Songdo', TH: 'ซงโด', CN: '松岛', UZ: 'Songdo' },
+  '경희대': { EN: 'Kyung Hee Univ.', VN: 'ĐH Kyung Hee', TH: 'ม.คยองฮี', CN: '庆熙大', UZ: 'Kyung Hee Univ.' },
+  '해운대': { EN: 'Haeundae', VN: 'Haeundae', TH: 'แฮอุนแด', CN: '海云台', UZ: 'Haeundae' },
+  '서면': { EN: 'Seomyeon', VN: 'Seomyeon', TH: 'ซอมยอน', CN: '西面', UZ: 'Seomyeon' },
+  '경북대학교': { EN: 'KNU (Kyungpook Nat\'l Univ.)', VN: 'ĐH Quốc gia Kyungpook', TH: 'ม.คยองบุก', CN: '庆北大学', UZ: 'KNU Universiteti' },
+  '경북대': { EN: 'KNU', VN: 'ĐH Kyungpook', TH: 'ม.คยองบุก', CN: '庆北大', UZ: 'KNU' },
+  '계명대학교': { EN: 'Keimyung Univ.', VN: 'ĐH Keimyung', TH: 'ม.คเยมยอง', CN: '启明大学', UZ: 'Keimyung Univ.' },
+  '계명대': { EN: 'Keimyung Univ.', VN: 'ĐH Keimyung', TH: 'ม.คเยมยอง', CN: '启明大', UZ: 'Keimyung Univ.' },
+  '반월당': { EN: 'Banwoldang', VN: 'Banwoldang', TH: 'บันวอลดัง', CN: '半月堂', UZ: 'Banwoldang' },
+  '동성로': { EN: 'Dongseong-ro', VN: 'Dongseong-ro', TH: 'ทงซองโร', CN: '东城路', UZ: 'Dongseong-ro' },
+  '유성구': { EN: 'Yuseong-gu', VN: 'Quận Yuseong', TH: 'เขตยูซอง', CN: '儒城区', UZ: 'Yuseong tumani' },
+  '연동': { EN: 'Yeon-dong', VN: 'Yeon-dong', TH: 'ยอนดง', CN: '莲洞', UZ: 'Yeon-dong' },
+  '서울': { EN: 'Seoul', VN: 'Seoul', TH: 'โซล', CN: '首尔', UZ: 'Seul' },
+  '인천': { EN: 'Incheon', VN: 'Incheon', TH: 'อินชอน', CN: '仁川', UZ: 'Incheon' },
+  '경기': { EN: 'Gyeonggi', VN: 'Gyeonggi', TH: 'คยองกี', CN: '京畿', UZ: 'Gyeonggi' },
+  '수원': { EN: 'Suwon', VN: 'Suwon', TH: 'ซูวอน', CN: '水原', UZ: 'Suwon' },
+  '부산': { EN: 'Busan', VN: 'Busan', TH: 'ปูซาน', CN: '釜山', UZ: 'Busan' },
+  '대구': { EN: 'Daegu', VN: 'Daegu', TH: 'แทกู', CN: '大邱', UZ: 'Daegu' },
+  '대전': { EN: 'Daejeon', VN: 'Daejeon', TH: 'แทจอน', CN: '大田', UZ: 'Daejeon' },
+  '광주': { EN: 'Gwangju', VN: 'Gwangju', TH: 'ควังจู', CN: '光州', UZ: 'Gwangju' },
+  '제주': { EN: 'Jeju', VN: 'Jeju', TH: 'เชจู', CN: '济州', UZ: 'Jeju' },
+  '오피스텔': { EN: 'Officetel', VN: 'Officetel', TH: 'ออฟฟิศเทล', CN: '商住两用', UZ: 'Ofistel' },
+  '아파트': { EN: 'Apartment', VN: 'Căn hộ', TH: 'อพาร์ตเมนต์', CN: '公寓', UZ: 'Kvartira' },
+  '원룸': { EN: 'Studio', VN: 'Phòng đơn', TH: 'สตูดิโอ', CN: '开间', UZ: '1 xonali' },
+  '투룸': { EN: 'Two-Room', VN: '2 phòng', TH: '2 ห้อง', CN: '两室', UZ: '2 xonali' },
+  '풀옵션': { EN: 'Full-Option', VN: 'Đủ nội thất', TH: 'เฟอร์นิเจอร์ครบ', CN: '全配家电', UZ: 'Toʻliq jihozlangan' },
+  '역세권': { EN: 'Near Subway', VN: 'Gần ga tàu', TH: 'ใกล้รถไฟฟ้า', CN: '近地铁', UZ: 'Metro yaqinida' },
+  '단기임대': { EN: 'Short-Term', VN: 'Ngắn hạn', TH: 'ระยะสั้น', CN: '短租', UZ: 'Qisqa muddat' },
+  '전입신고': { EN: 'ARC Registration', VN: 'Đăng ký ARC', TH: 'แจ้งย้าย ARC', CN: 'ARC登记', UZ: 'ARC roʻyxat' },
+  '즉시입주 가능': { EN: 'Move-in Now', VN: 'Vào ở ngay', TH: 'เข้าอยู่ได้ทันที', CN: '随时入住', UZ: 'Darhol koʻchish' },
+  '즉시입주': { EN: 'Immediate', VN: 'Ở ngay', TH: 'เข้าอยู่ทันที', CN: '随时入住', UZ: 'Darhol' },
+  '남향': { EN: 'South-facing', VN: 'Hướng Nam', TH: 'ทิศใต้', CN: '朝南', UZ: 'Janubga qaragan' },
+  '남동향': { EN: 'SE-facing', VN: 'Đông Nam', TH: 'ตะวันออกเฉียงใต้', CN: '东南向', UZ: 'Janubi-sharq' },
+  '동향': { EN: 'East-facing', VN: 'Hướng Đông', TH: 'ทิศตะวันออก', CN: '朝东', UZ: 'Sharqqa' },
+  '서향': { EN: 'West-facing', VN: 'Hướng Tây', TH: 'ทิศตะวันตก', CN: '朝西', UZ: 'Gʻarbga' },
+  '북향': { EN: 'North-facing', VN: 'Hướng Bắc', TH: 'ทิศเหนือ', CN: '朝北', UZ: 'Shimolga' },
+  '도보': { EN: 'Walk', VN: 'Đi bộ', TH: 'เดิน', CN: '步行', UZ: 'Piyoda' },
+  '분': { EN: 'min', VN: 'phút', TH: 'นาที', CN: '分钟', UZ: 'daqiqa' },
+  '층': { EN: 'F', VN: 'Tầng', TH: 'ชั้น', CN: '层', UZ: 'qavat' }
+}
+
+const OPTION_MAP = {
+  '에어컨': { EN: 'A/C', VN: 'Điều hòa', TH: 'แอร์', CN: '空调', UZ: 'Konditsioner' },
+  '세탁기': { EN: 'Washer', VN: 'Máy giặt', TH: 'เครื่องซักผ้า', CN: '洗衣机', UZ: 'Kir mashina' },
+  '냉장고': { EN: 'Fridge', VN: 'Tủ lạnh', TH: 'ตู้เย็น', CN: '冰箱', UZ: 'Muzlatkich' },
+  '인덕션': { EN: 'Induction', VN: 'Bếp từ', TH: 'เตาไฟฟ้า', CN: '电磁炉', UZ: 'Plita' },
+  '전자레인지': { EN: 'Microwave', VN: 'Lò vi sóng', TH: 'ไมโครเวฟ', CN: '微波炉', UZ: 'Mikrotoʻlqin' },
+  '침대': { EN: 'Bed', VN: 'Giường', TH: 'เตียง', CN: '床', UZ: 'Karavot' },
+  'Wi-Fi': { EN: 'Wi-Fi', VN: 'Wi-Fi', TH: 'Wi-Fi', CN: 'Wi-Fi', UZ: 'Wi-Fi' },
+  '도어락': { EN: 'Doorlock', VN: 'Khóa số', TH: 'ประตูดิจิทัล', CN: '密码锁', UZ: 'Kodli qulf' }
+}
+
+const SORTED_PHRASE_KEYS = Object.keys(PHRASE_MAP).sort((a, b) => b.length - a.length)
+
+export function translatePhrase(text, lang = 'KR') {
+  if (!text || lang === 'KR') return text || ''
+  let out = String(text)
+  for (const kr of SORTED_PHRASE_KEYS) {
+    if (out.includes(kr)) {
+      const replacement = PHRASE_MAP[kr]?.[lang] || PHRASE_MAP[kr]?.EN
+      if (replacement) {
+        out = out.split(kr).join(` ${replacement} `)
+      }
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim()
+}
+
+export function translateOption(opt, lang = 'KR') {
+  if (lang === 'KR') return opt
+  return OPTION_MAP[opt]?.[lang] || opt
+}
+
+export function translateListing(listing, lang = 'KR') {
+  if (!listing) return listing
+  if (lang === 'KR') return listing
+
+  const tTitle = translatePhrase(listing.title, lang)
+  const tNeighborhood = translatePhrase(listing.neighborhood || listing.city, lang)
+  const tSubway = translatePhrase(listing.subway, lang)
+  const tFloor = translatePhrase(listing.floor || '3층 / 5층', lang)
+  const tDirection = translatePhrase(listing.direction || '남향', lang)
+  const tMoveIn = translatePhrase(listing.moveInDate || '즉시입주 가능', lang)
+  const tDeal =
+    listing.transaction_type === '전세'
+      ? getT(lang).dealJeonse
+      : listing.transaction_type === '단기임대'
+      ? getT(lang).dealShort
+      : getT(lang).dealWolse
+  const tRoom =
+    listing.roomCount === '투룸'
+      ? getT(lang).roomTwo
+      : listing.roomCount === '오피스텔'
+      ? getT(lang).roomOfficetel
+      : listing.roomCount === '아파트'
+      ? getT(lang).roomApt
+      : getT(lang).roomOne
+
+  const descKey = `description_${lang.toLowerCase()}`
+  const existingTranslatedDesc = listing[descKey]
+  const fallbackAutoDesc = {
+    EN: `[Verified Expat Listing] ${tTitle}. Near ${tSubway || tNeighborhood}. Floor: ${tFloor}, Move-in: ${tMoveIn}. Full appliances & ARC address registration supported. (${listing.description_kr || ''})`,
+    VN: `[Phòng xác minh cho người nước ngoài] ${tTitle}. Gần ${tSubway || tNeighborhood}. Tầng: ${tFloor}, Dọn vào: ${tMoveIn}. Đầy đủ nội thất & hỗ trợ đăng ký cư trú ARC. (${listing.description_kr || ''})`,
+    TH: `[ห้องพักรับรองสำหรับชาวต่างชาติ] ${tTitle}. ใกล้ ${tSubway || tNeighborhood}. ชั้น: ${tFloor}, เข้าอยู่: ${tMoveIn}. เฟอร์นิเจอร์ครบและรองรับการแจ้งย้าย ARC. (${listing.description_kr || ''})`,
+    CN: `[认证涉外精选房源] ${tTitle}。靠近 ${tSubway || tNeighborhood}。楼层：${tFloor}，入住：${tMoveIn}。全配家电，支持外国人登陆证(ARC)地址登记。（原文：${listing.description_kr || ''}）`,
+    UZ: `[Chet elliklar uchun tasdiqlangan uy] ${tTitle}. ${tSubway || tNeighborhood} yaqinida. Qavat: ${tFloor}, Koʻchish: ${tMoveIn}. Toʻliq jihozlangan va ARC roʻyxatdan oʻtish qoʻllab-quvvatlanadi. (${listing.description_kr || ''})`
+  }
+
+  return {
+    ...listing,
+    displayTitle: tTitle || listing.title,
+    displayNeighborhood: tNeighborhood,
+    displaySubway: tSubway,
+    displayFloor: tFloor,
+    displayDirection: tDirection,
+    displayMoveIn: tMoveIn,
+    displayDeal: tDeal,
+    displayRoom: tRoom,
+    displayDesc: existingTranslatedDesc || fallbackAutoDesc[lang] || listing.description_en || listing.description_kr
+  }
+}
 
 const DICT = {
   KR: {
+    pageTitle: 'OneThree · 외국인 안심 원룸·오피스텔·여행 플랫폼',
     cloudLive: '실시간 DB',
     offlineFallback: '오프라인 모드',
     guide: '정착가이드',
+    travelBtn: '여행',
     about: '소개·인증',
     realtorCenter: '중개사 센터',
     realtorLogin: '중개사 로그인',
     backToTenant: '매물 찾기로',
-    trustBanner: '100% ARC 전입신고 검증 · 보증금/중개보수 투명 공개 · 6개국어 안전 특약',
+    trustBanner: '100% ARC 전입신고 검증 · 투명한 정착 비용 · 6개국어 안전 특약',
     listingsHeader: '추천 안심 매물',
     liveBadge: '실시간',
     unitCount: '건',
@@ -18,7 +194,8 @@ const DICT = {
     mapView: '지도 보기',
     listView: '목록 보기',
     searchPlaceholder: '지하철역·대학교·동네 검색 (예: 홍대, 경북대)',
-    allCities: '전국 도시',
+    allCities: '전국 시/도',
+    allDistricts: '시·군·구 전체',
     allDeals: '거래유형 전체',
     allRooms: '방 구조 전체',
     maxBudgetBtn: '보증금·월세',
@@ -42,16 +219,16 @@ const DICT = {
     totalMonthly: '관리비 포함 월',
     manUnit: '만',
     manWon: '만원',
-    clickPinHint: '핀 클릭 시 상세보기',
+    clickPinHint: '대한민국 남한 실거래·매물 지도',
     pinsShown: '지도 매물',
     pinModeKrw: '만원',
     pinModeUsd: '$ USD',
-    regionAll: '전국',
-    regionCapital: '수도권',
-    regionChungcheong: '충청',
+    regionAll: '대한민국 전체',
+    regionCapital: '수도권 (서울·인천·경기)',
+    regionChungcheong: '충청 (대전·세종)',
     regionGyeongbuk: '대구·경북',
     regionGyeongnam: '부산·경남',
-    regionJeolla: '호남',
+    regionJeolla: '광주·호남',
     regionJeju: '제주',
     depositRent: '보증금 / 월세',
     monthlyTotalLabel: '실제 월 납부액 (관리비 포함)',
@@ -83,14 +260,16 @@ const DICT = {
     roomApt: '아파트'
   },
   EN: {
+    pageTitle: 'OneThree · Korea Expat Housing & Travel Guide',
     cloudLive: 'Cloud Live',
     offlineFallback: 'Offline Mode',
     guide: 'Expat Guide',
+    travelBtn: 'Travel',
     about: 'About',
     realtorCenter: 'Agent Center',
     realtorLogin: 'Agent Login',
     backToTenant: 'Find Rooms',
-    trustBanner: '100% ARC-Eligible Listings · Upfront Move-In Cost · 6-Language Safe Clauses',
+    trustBanner: '100% ARC-Eligible · Upfront Move-In Cost · 6-Language Safe Clauses',
     listingsHeader: 'Verified Listings',
     liveBadge: 'Live',
     unitCount: '',
@@ -100,6 +279,7 @@ const DICT = {
     listView: 'List View',
     searchPlaceholder: 'Subway, university, area (e.g. Hongdae, KNU)',
     allCities: 'All Cities',
+    allDistricts: 'All Districts',
     allDeals: 'All Deals',
     allRooms: 'All Rooms',
     maxBudgetBtn: 'Deposit & Rent',
@@ -123,16 +303,16 @@ const DICT = {
     totalMonthly: 'Total/mo',
     manUnit: '0k',
     manWon: '0k KRW',
-    clickPinHint: 'Click pin for details',
+    clickPinHint: 'South Korea Interactive Map',
     pinsShown: 'Map pins',
     pinModeKrw: 'KRW',
     pinModeUsd: '$ USD',
-    regionAll: 'All',
-    regionCapital: 'Seoul/Metro',
-    regionChungcheong: 'Chungcheong',
-    regionGyeongbuk: 'Daegu/GB',
-    regionGyeongnam: 'Busan/GN',
-    regionJeolla: 'Honam',
+    regionAll: 'All Korea',
+    regionCapital: 'Seoul Metro',
+    regionChungcheong: 'Daejeon/Chungcheong',
+    regionGyeongbuk: 'Daegu/Gyeongbuk',
+    regionGyeongnam: 'Busan/Gyeongnam',
+    regionJeolla: 'Gwangju/Jeolla',
     regionJeju: 'Jeju',
     depositRent: 'Deposit / Rent',
     monthlyTotalLabel: 'Total Monthly (incl. Fee)',
@@ -164,23 +344,26 @@ const DICT = {
     roomApt: 'Apartment'
   },
   VN: {
-    cloudLive: 'Kết nối trực tiếp',
+    pageTitle: 'OneThree · Thuê nhà & Du lịch Hàn Quốc cho người nước ngoài',
+    cloudLive: 'Trực tiếp',
     offlineFallback: 'Ngoại tuyến',
     guide: 'Hướng dẫn',
+    travelBtn: 'Du lịch',
     about: 'Giới thiệu',
     realtorCenter: 'Quản lý môi giới',
     realtorLogin: 'Môi giới',
     backToTenant: 'Tìm phòng',
-    trustBanner: '100% Hỗ trợ ARC · Minh bạch chi phí ban đầu · Điều khoản an toàn 6 ngôn ngữ',
+    trustBanner: '100% Hỗ trợ ARC · Minh bạch chi phí · Điều khoản an toàn 6 ngôn ngữ',
     listingsHeader: 'Phòng đã xác minh',
     liveBadge: 'Mới',
     unitCount: 'phòng',
     noResults: 'Không tìm thấy phòng phù hợp.',
-    resetFilters: 'Đặt lại bộ lọc',
+    resetFilters: 'Đặt lại',
     mapView: 'Xem bản đồ',
     listView: 'Xem danh sách',
     searchPlaceholder: 'Ga tàu, trường ĐH, khu vực...',
-    allCities: 'Tất cả thành phố',
+    allCities: 'Tất cả tỉnh/TP',
+    allDistricts: 'Tất cả quận/huyện',
     allDeals: 'Loại giao dịch',
     allRooms: 'Loại phòng',
     maxBudgetBtn: 'Cọc & Thuê',
@@ -204,16 +387,16 @@ const DICT = {
     totalMonthly: 'Tổng/tháng',
     manUnit: 'vạn',
     manWon: 'vạn KRW',
-    clickPinHint: 'Nhấn ghim để xem chi tiết',
+    clickPinHint: 'Bản đồ Hàn Quốc',
     pinsShown: 'Trên bản đồ',
     pinModeKrw: 'KRW',
     pinModeUsd: '$ USD',
-    regionAll: 'Toàn quốc',
-    regionCapital: 'Thủ đô',
-    regionChungcheong: 'Chungcheong',
-    regionGyeongbuk: 'Daegu',
-    regionGyeongnam: 'Busan',
-    regionJeolla: 'Honam',
+    regionAll: 'Toàn Hàn Quốc',
+    regionCapital: 'Thủ đô Seoul',
+    regionChungcheong: 'Daejeon/Chungcheong',
+    regionGyeongbuk: 'Daegu/Gyeongbuk',
+    regionGyeongnam: 'Busan/Gyeongnam',
+    regionJeolla: 'Gwangju/Jeolla',
     regionJeju: 'Jeju',
     depositRent: 'Tiền cọc / Thuê tháng',
     monthlyTotalLabel: 'Tổng phí hàng tháng',
@@ -245,9 +428,11 @@ const DICT = {
     roomApt: 'Căn hộ'
   },
   TH: {
+    pageTitle: 'OneThree · แพลตฟอร์มเช่าห้องและท่องเที่ยวเกาหลีสำหรับชาวต่างชาติ',
     cloudLive: 'เชื่อมต่อสด',
     offlineFallback: 'ออฟไลน์',
     guide: 'คู่มือเช่าบ้าน',
+    travelBtn: 'ท่องเที่ยว',
     about: 'เกี่ยวกับเรา',
     realtorCenter: 'ศูนย์นายหน้า',
     realtorLogin: 'นายหน้า',
@@ -257,11 +442,12 @@ const DICT = {
     liveBadge: 'สด',
     unitCount: 'ห้อง',
     noResults: 'ไม่พบห้องพักที่ตรงเงื่อนไข',
-    resetFilters: 'รีเซ็ตตัวกรอง',
+    resetFilters: 'รีเซ็ต',
     mapView: 'ดูแผนที่',
     listView: 'ดูรายการ',
     searchPlaceholder: 'สถานีรถไฟ, มหาวิทยาลัย, ย่าน...',
     allCities: 'ทุกเมือง',
+    allDistricts: 'ทุกเขต/อำเภอ',
     allDeals: 'ประเภทสัญญา',
     allRooms: 'ประเภทห้อง',
     maxBudgetBtn: 'มัดจำ & ค่าเช่า',
@@ -285,16 +471,16 @@ const DICT = {
     totalMonthly: 'รวม/เดือน',
     manUnit: 'หมื่น',
     manWon: 'หมื่นวอน',
-    clickPinHint: 'คลิกหมุดเพื่อดูรายละเอียด',
+    clickPinHint: 'แผนที่เกาหลีใต้',
     pinsShown: 'บนแผนที่',
     pinModeKrw: 'KRW',
     pinModeUsd: '$ USD',
-    regionAll: 'ทั้งหมด',
-    regionCapital: 'โซล/ปริมณฑล',
-    regionChungcheong: 'ชุงชอง',
-    regionGyeongbuk: 'แทกู',
-    regionGyeongnam: 'ปูซาน',
-    regionJeolla: 'โฮนัม',
+    regionAll: 'ทั่วเกาหลีใต้',
+    regionCapital: 'โซลและปริมณฑล',
+    regionChungcheong: 'แทจอน/ชุงชอง',
+    regionGyeongbuk: 'แทกู/คยองบุก',
+    regionGyeongnam: 'ปูซาน/คยองนัม',
+    regionJeolla: 'ควังจู/ชอลลา',
     regionJeju: 'เชจู',
     depositRent: 'มัดจำ / ค่าเช่า',
     monthlyTotalLabel: 'ยอดรวมรายเดือน (รวมส่วนกลาง)',
@@ -326,14 +512,16 @@ const DICT = {
     roomApt: 'อพาร์ตเมนต์'
   },
   CN: {
+    pageTitle: 'OneThree · 韩国外国人安心租房与旅行指南平台',
     cloudLive: '实时 DB',
     offlineFallback: '离线模式',
     guide: '租房指南',
+    travelBtn: '旅行攻略',
     about: '关于我们',
     realtorCenter: '中介中心',
     realtorLogin: '中介登录',
     backToTenant: '返回找房',
-    trustBanner: '100% 支持 ARC 登陆证地址登记 · 入住初期费用透明 · 6语安全特约',
+    trustBanner: '100% 支持 ARC 登记 · 入住费用透明 · 6语安全特约',
     listingsHeader: '认证安心房源',
     liveBadge: '实时',
     unitCount: '套',
@@ -342,7 +530,8 @@ const DICT = {
     mapView: '地图找房',
     listView: '列表视图',
     searchPlaceholder: '搜索地铁站、大学、商圈...',
-    allCities: '全国城市',
+    allCities: '全国省/市',
+    allDistricts: '全部市·郡·区',
     allDeals: '交易类型',
     allRooms: '房型选择',
     maxBudgetBtn: '押金·月租',
@@ -366,16 +555,16 @@ const DICT = {
     totalMonthly: '月总计',
     manUnit: '万',
     manWon: '万韩元',
-    clickPinHint: '点击地图价格查看详情',
+    clickPinHint: '韩国地图',
     pinsShown: '地图房源',
     pinModeKrw: '韩元',
     pinModeUsd: '$ USD',
-    regionAll: '全国',
-    regionCapital: '首都圈',
-    regionChungcheong: '忠清',
+    regionAll: '韩国全境',
+    regionCapital: '首都圈 (首尔·仁川·京畿)',
+    regionChungcheong: '大田·忠清',
     regionGyeongbuk: '大邱·庆北',
     regionGyeongnam: '釜山·庆南',
-    regionJeolla: '全罗',
+    regionJeolla: '光州·全罗',
     regionJeju: '济州',
     depositRent: '保证金 / 月租',
     monthlyTotalLabel: '每月总支出（含管理费）',
@@ -407,14 +596,16 @@ const DICT = {
     roomApt: '公寓'
   },
   UZ: {
+    pageTitle: 'OneThree · Koreyada chet elliklar uchun uy-joy va sayohat platformasi',
     cloudLive: 'Jonli baza',
     offlineFallback: 'Oflayn',
     guide: 'Qoʻllanma',
+    travelBtn: 'Sayohat',
     about: 'Biz haqimizda',
     realtorCenter: 'Rieltor markazi',
     realtorLogin: 'Rieltor',
     backToTenant: 'Uylarni koʻrish',
-    trustBanner: '100% ARC roʻyxatdan oʻtish · Shaffof boshlangʻich xarajat · 6 tilda xavfsiz shartnoma',
+    trustBanner: '100% ARC roʻyxatdan oʻtish · Shaffof xarajat · 6 tilda xavfsiz shartnoma',
     listingsHeader: 'Tasdiqlangan uylar',
     liveBadge: 'Yangi',
     unitCount: 'ta',
@@ -424,6 +615,7 @@ const DICT = {
     listView: 'Roʻyxat',
     searchPlaceholder: 'Metro, universitet, tuman...',
     allCities: 'Barcha shaharlar',
+    allDistricts: 'Barcha tumanlar',
     allDeals: 'Ijara turi',
     allRooms: 'Xona turi',
     maxBudgetBtn: 'Depozit & Ijara',
@@ -447,22 +639,22 @@ const DICT = {
     totalMonthly: 'Jami/oy',
     manUnit: '0k',
     manWon: '0k KRW',
-    clickPinHint: 'Batafsil uchun belgini bosing',
+    clickPinHint: 'Janubiy Koreya xaritasi',
     pinsShown: 'Xaritada',
     pinModeKrw: 'KRW',
     pinModeUsd: '$ USD',
-    regionAll: 'Barchasi',
-    regionCapital: 'Seul/Atrofi',
-    regionChungcheong: 'Chungcheong',
-    regionGyeongbuk: 'Daegu',
-    regionGyeongnam: 'Busan',
-    regionJeolla: 'Honam',
+    regionAll: 'Butun Koreya',
+    regionCapital: 'Seul / Atrofi',
+    regionChungcheong: 'Daejeon / Chungcheong',
+    regionGyeongbuk: 'Daegu / Gyeongbuk',
+    regionGyeongnam: 'Busan / Gyeongnam',
+    regionJeolla: 'Gwangju / Jeolla',
     regionJeju: 'Jeju',
     depositRent: 'Depozit / Oylik ijara',
     monthlyTotalLabel: 'Oylik jami toʻlov',
     areaLabel: 'Maydoni',
     floorMoveIn: 'Qavat / Koʻchish',
-    safetyCheckTitle: 'OneThree chet elliklar xavfsizlik koʻrsatkichi',
+    safetyCheckTitle: 'OneThree xavfsizlik koʻrsatkichi',
     optionsTitle: 'Jihozlar va xavfsizlik',
     costCalcTitle: 'Boshlangʻich koʻchish xarajati kalkulyatori',
     safeClausesTitle: '3 ta xavfsiz shartnoma bandi (KR/EN)',
