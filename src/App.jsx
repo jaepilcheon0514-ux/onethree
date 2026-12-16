@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft, BookOpen } from 'lucide-react'
+import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft, BookOpen, Scale, X } from 'lucide-react'
 import { KOREA_LISTINGS } from './data/koreaListings'
-import { fetchCloudListings } from './lib/supabase'
+import { fetchCloudListings, parseListingImages } from './lib/supabase'
 import { SUPPORTED_LANGS, getT } from './lib/i18n'
 import KoreaMap from './components/KoreaMap'
 import FilterBar, { HUB_FILTERS } from './components/FilterBar'
@@ -15,6 +15,7 @@ import AboutPage from './pages/about/page'
 const AGENT_KEY = 'onethree_realtor_session'
 const WISH_KEY = 'onethree_wishlist'
 const RECENT_KEY = 'onethree_recent_viewed'
+const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=200&q=80'
 
 const DEFAULT_FILTERS = {
   city: '전체',
@@ -354,62 +355,116 @@ export default function App() {
             />
           )}
 
-          {/* Full-Screen Split: Left Feed (w-[420px]) + Right Sticky Map (flex-1) */}
+          {/* Full-Screen Split: Left Feed (w-[430px]) + Sticky Compare Dock + Right Map */}
           <main className="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-112px)] min-w-0">
             <section
               className={`${
-                mobileView === 'list' ? 'block' : 'hidden'
-              } lg:block w-full lg:w-[420px] shrink-0 lg:h-full lg:overflow-y-auto p-3 space-y-2.5 border-r border-slate-200 bg-slate-50`}
+                mobileView === 'list' ? 'flex' : 'hidden'
+              } lg:flex flex-col w-full lg:w-[430px] shrink-0 lg:h-full border-r border-slate-200 bg-slate-50`}
             >
-              {page === 'about' ? (
-                <AboutPage
-                  lang={lang}
-                  resetFilters={handleReset}
-                  onBack={() => setPage('tenant')}
-                />
-              ) : (
-                <>
-                  <div className="flex items-center justify-between px-1">
-                    <h2 className="text-xs font-extrabold text-slate-800">
-                      {t.listingsHeader} ({filteredListings.length}{t.unitCount})
-                    </h2>
-                    {cloudListings.length > 0 && (
-                      <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                        {t.liveBadge} {cloudListings.length}{t.unitCount}
-                      </span>
-                    )}
-                  </div>
-
-                  {filteredListings.length === 0 ? (
-                    <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-xs space-y-2">
-                      <p>{t.noResults}</p>
+              <div className="flex-1 overflow-y-auto onethree-scroll p-3 space-y-2.5">
+                {page === 'about' ? (
+                  <AboutPage
+                    lang={lang}
+                    resetFilters={handleReset}
+                    onBack={() => setPage('tenant')}
+                  />
+                ) : (
+                  <>
+                    {/* Proprietary Expat Trust Micro-Banner */}
+                    <div className="bg-gradient-to-r from-teal-900 to-emerald-800 text-white rounded-xl px-3 py-2 text-[11px] font-bold flex items-center justify-between gap-2 shadow-sm">
+                      <span className="truncate">{t.trustBanner}</span>
                       <button
                         type="button"
-                        onClick={handleReset}
-                        className="text-xs font-bold text-teal-700 underline px-3 py-1"
+                        onClick={() => setGuideOpen(true)}
+                        className="text-[10px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold px-2 py-0.5 rounded shrink-0"
                       >
-                        {t.resetFilters}
+                        {t.guide}
                       </button>
                     </div>
-                  ) : (
-                    <div className="space-y-2 pb-20 lg:pb-3">
-                      {filteredListings.map((item) => (
-                        <ListingCard
-                          key={item.id}
-                          listing={item}
-                          onSelect={() => handleOpenListing(item)}
-                          isWishlisted={wishlist.includes(item.id)}
-                          onToggleWishlist={toggleWishlist}
-                          isCompared={compareIds.includes(item.id)}
-                          onToggleCompare={handleToggleCompare}
-                          isHighlighted={hoveredListingId === item.id}
-                          onHover={setHoveredListingId}
-                          lang={lang}
-                        />
-                      ))}
+
+                    <div className="flex items-center justify-between px-1">
+                      <h2 className="text-xs font-extrabold text-slate-800">
+                        {t.listingsHeader} ({filteredListings.length}{t.unitCount})
+                      </h2>
+                      {cloudListings.length > 0 && (
+                        <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                          {t.liveBadge} {cloudListings.length}{t.unitCount}
+                        </span>
+                      )}
                     </div>
-                  )}
-                </>
+
+                    {filteredListings.length === 0 ? (
+                      <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-xs space-y-2">
+                        <p>{t.noResults}</p>
+                        <button
+                          type="button"
+                          onClick={handleReset}
+                          className="text-xs font-bold text-teal-700 underline px-3 py-1"
+                        >
+                          {t.resetFilters}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 pb-20 lg:pb-3">
+                        {filteredListings.map((item) => (
+                          <ListingCard
+                            key={item.id}
+                            listing={item}
+                            onSelect={() => handleOpenListing(item)}
+                            isWishlisted={wishlist.includes(item.id)}
+                            onToggleWishlist={toggleWishlist}
+                            isCompared={compareIds.includes(item.id)}
+                            onToggleCompare={handleToggleCompare}
+                            isHighlighted={hoveredListingId === item.id}
+                            onHover={setHoveredListingId}
+                            lang={lang}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Zigbang/Dabang-style Sticky Bottom Compare Dock */}
+              {page === 'tenant' && compareItems.length > 0 && (
+                <div className="border-t border-slate-200 bg-white px-3 py-2 flex items-center justify-between gap-2 shadow-inner shrink-0">
+                  <div className="flex items-center gap-1.5 overflow-x-auto">
+                    {compareItems.map((item) => {
+                      const thumb = item.images?.[0] || parseListingImages(item.image_url)[0] || FALLBACK_IMG
+                      return (
+                        <div key={item.id} className="relative w-10 h-10 rounded-lg overflow-hidden border border-amber-400 shrink-0">
+                          <img src={thumb} alt={item.title} className="w-full h-full object-cover" onError={(e) => { e.target.src = FALLBACK_IMG }} />
+                          <button
+                            type="button"
+                            onClick={() => handleToggleCompare(item.id)}
+                            className="absolute -top-0.5 -right-0.5 bg-slate-900/90 text-white rounded-full p-0.5"
+                            aria-label="Remove from compare"
+                          >
+                            <X size={9} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setCompareIds([])}
+                      className="text-[11px] font-semibold text-slate-400 hover:text-slate-700 px-1.5"
+                    >
+                      {t.reset}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCompareOpen(true)}
+                      className="px-3 py-1.5 bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold text-xs rounded-lg flex items-center gap-1 shadow-sm"
+                    >
+                      <Scale size={13} /> {t.compare} ({compareItems.length}/3)
+                    </button>
+                  </div>
+                </div>
               )}
             </section>
 

@@ -5,7 +5,7 @@ import { getT } from '../lib/i18n'
 const CITIES = ['전체', '서울', '인천', '경기', '부산', '대구', '대전', '광주', '제주']
 
 export const HUB_FILTERS = [
-  { id: 'Hongdae', labelKr: '홍대', labelEn: 'Hongdae', keywords: ['홍대', '연남', 'hongdae', 'yeonnam'] },
+  { id: 'Hongdae', labelKr: '홍대·연남', labelEn: 'Hongdae', keywords: ['홍대', '연남', 'hongdae', 'yeonnam'] },
   { id: 'Itaewon', labelKr: '이태원', labelEn: 'Itaewon', keywords: ['이태원', 'itaewon'] },
   { id: 'Gangnam', labelKr: '강남', labelEn: 'Gangnam', keywords: ['강남', '역삼', 'gangnam'] },
   { id: 'Seongsu', labelKr: '성수', labelEn: 'Seongsu', keywords: ['성수', 'seongsu', 'sungsu'] },
@@ -17,7 +17,7 @@ export const HUB_FILTERS = [
 
 const EXPAT_CHIPS = [
   { id: 'English', label: 'English Agent' },
-  { id: 'ARC', label: 'ARC Registration' },
+  { id: 'ARC', label: 'ARC 전입가능' },
   { id: 'No Guarantor', label: 'No Guarantor' },
   { id: 'Short-Term', label: 'Short-Term' },
   { id: 'Full Option', label: 'Full Option' }
@@ -57,9 +57,7 @@ export default function FilterBar({
         setBudgetOpen(false)
       }
     }
-    if (budgetOpen) {
-      document.addEventListener('mousedown', handleOutside)
-    }
+    if (budgetOpen) document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [budgetOpen])
 
@@ -102,27 +100,44 @@ export default function FilterBar({
   }
 
   const hasBudgetFilter = maxRent < 200 || maxDeposit < 5000
+  const activeFilterCount =
+    (filters.city && filters.city !== '전체' ? 1 : 0) +
+    (filters.transType && filters.transType !== '전체' ? 1 : 0) +
+    (filters.roomType && filters.roomType !== '전체' ? 1 : 0) +
+    (hasBudgetFilter ? 1 : 0) +
+    (activeHub ? 1 : 0) +
+    activeChips.length
 
   return (
     <div className="bg-white border-b border-slate-200 px-3 lg:px-4 py-2 z-30 shadow-sm shrink-0">
       <div className="space-y-1.5">
         {/* Row 1: Search, City, Deal Type, Room Type, Budget Popover & Sort */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative flex-1 min-w-[155px] max-w-xs">
+          <div className="relative flex-1 min-w-[165px] max-w-xs">
             <Search size={14} className="absolute left-2.5 top-2.5 text-slate-400" />
             <input
               type="text"
               value={filters.keyword || ''}
               onChange={(e) => setFilters({ ...filters, keyword: e.target.value })}
               placeholder={t.searchPlaceholder}
-              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
+              className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 focus:bg-white outline-none transition"
             />
+            {filters.keyword && (
+              <button
+                type="button"
+                onClick={() => setFilters({ ...filters, keyword: '' })}
+                className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
+                aria-label="Clear search"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <select
             value={filters.city || '전체'}
             onChange={(e) => setFilters({ ...filters, city: e.target.value, hub: '' })}
-            className="px-2 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700"
+            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700 hover:border-teal-500 transition"
             aria-label="City filter"
           >
             {CITIES.map((c) => (
@@ -135,7 +150,7 @@ export default function FilterBar({
           <select
             value={filters.transType || '전체'}
             onChange={(e) => setFilters({ ...filters, transType: e.target.value })}
-            className="px-2 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700"
+            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700 hover:border-teal-500 transition"
             aria-label="Deal type filter"
           >
             {transOptions.map((opt) => (
@@ -148,7 +163,7 @@ export default function FilterBar({
           <select
             value={filters.roomType || '전체'}
             onChange={(e) => setFilters({ ...filters, roomType: e.target.value })}
-            className="px-2 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700"
+            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700 hover:border-teal-500 transition"
             aria-label="Room type filter"
           >
             {roomOptions.map((opt) => (
@@ -179,7 +194,7 @@ export default function FilterBar({
             </button>
 
             {budgetOpen && (
-              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-3.5 z-50 space-y-3">
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 p-3.5 z-50 space-y-3">
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-xs font-bold">
                     <span className="text-slate-700">{t.maxDepositLabel}</span>
@@ -273,7 +288,7 @@ export default function FilterBar({
                   onClick={() => toggleChip(chip.id)}
                   className={`px-2 py-1 rounded-full text-[11px] font-bold border transition flex items-center gap-1 ${
                     active
-                      ? 'bg-teal-700 text-white border-teal-700'
+                      ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -294,7 +309,7 @@ export default function FilterBar({
                   onClick={() => toggleHub(hub.id)}
                   className={`px-2 py-1 rounded-full text-[11px] font-bold border transition flex items-center gap-1 ${
                     isActive
-                      ? 'bg-slate-900 text-amber-300 border-slate-900'
+                      ? 'bg-slate-900 text-amber-300 border-slate-900 shadow-sm'
                       : 'bg-teal-50/70 text-teal-900 border-teal-200 hover:bg-teal-100'
                   }`}
                 >
@@ -312,7 +327,7 @@ export default function FilterBar({
                 onClick={onOpenCompare}
                 className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-400 hover:bg-amber-500 text-slate-950 flex items-center gap-1 shadow-sm"
               >
-                <Scale size={11} /> {t.compare} ({compareCount}/3)
+                <Scale size={11} /> {t.compareShort} ({compareCount}/3)
               </button>
             )}
 
@@ -350,9 +365,18 @@ export default function FilterBar({
             <button
               type="button"
               onClick={onReset}
-              className="px-2 py-1 rounded-full text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1"
+              className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 transition ${
+                activeFilterCount > 0
+                  ? 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
             >
               <RotateCcw size={11} /> {t.reset}
+              {activeFilterCount > 0 && (
+                <span className="bg-teal-700 text-white text-[9px] font-extrabold px-1.5 rounded-full">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
           </div>
         </div>

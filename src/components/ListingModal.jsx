@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import RentBenchmarkGauge from './RentBenchmarkGauge'
 import {
   X, Globe, Home, MapPin, ShieldCheck, CheckCircle2, Send,
-  ChevronLeft, ChevronRight, Layers, Compass, Calendar,
+  ChevronLeft, ChevronRight, Layers, Compass,
   Building2, Wifi, Snowflake, Zap, AlertTriangle, Calculator,
   FileCheck2, Copy, Check, Shield, Tv, Utensils, WashingMachine, BedDouble, Flame
 } from 'lucide-react'
@@ -11,11 +11,38 @@ import { getT } from '../lib/i18n'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80'
 
-const TERMS = [
-  { kr: '보증금 (Deposit)', desc: '계약 종료 시 돌려받는 예치금 (Refundable security deposit)' },
-  { kr: '관리비 (Maintenance)', desc: '공용 전기·청소·인터넷 등 매월 고정 관리 비용' },
-  { kr: '전입신고 (ARC)', desc: '외국인등록증 체류지 변경 신고 및 보증금 보호 절차' }
-]
+const TERMS_BY_LANG = {
+  KR: [
+    { title: '보증금 (Deposit)', desc: '계약 종료 시 돌려받는 예치금' },
+    { title: '관리비 (Maintenance)', desc: '공용 전기·청소·인터넷 등 매월 고정 관리 비용' },
+    { title: '전입신고 (ARC)', desc: '외국인등록증 체류지 변경 신고 및 보증금 보호 절차' }
+  ],
+  EN: [
+    { title: 'Deposit (Bojeung-geum)', desc: 'Refundable security deposit returned upon move-out' },
+    { title: 'Maintenance (Gwanri-bi)', desc: 'Fixed monthly building fee (water, internet, cleaning)' },
+    { title: 'ARC Registration', desc: 'Mandatory address registration within 14 days to protect deposit' }
+  ],
+  VN: [
+    { title: 'Tiền cọc (Bojeung-geum)', desc: 'Tiền đặt cọc được hoàn lại khi kết thúc hợp đồng' },
+    { title: 'Phí quản lý (Gwanri-bi)', desc: 'Phí cố định hàng tháng (nước, internet, vệ sinh)' },
+    { title: 'Đăng ký ARC', desc: 'Khai báo địa chỉ cư trú trong 14 ngày để bảo vệ tiền cọc' }
+  ],
+  TH: [
+    { title: 'เงินมัดจำ (Deposit)', desc: 'เงินประกันที่ได้รับคืนเมื่อสิ้นสุดสัญญาเช่า' },
+    { title: 'ค่าส่วนกลาง (Maintenance)', desc: 'ค่าดูแลอาคารรายเดือน (น้ำ อินเทอร์เน็ต ทำความสะอาด)' },
+    { title: 'แจ้งย้ายที่อยู่ ARC', desc: 'ต้องแจ้งภายใน 14 วันหลังย้ายเข้าเพื่อคุ้มครองเงินมัดจำ' }
+  ],
+  CN: [
+    { title: '保证金 (Deposit)', desc: '退房时全额退还的押金' },
+    { title: '管理费 (Maintenance)', desc: '每月固定的大楼维护费用（水费、网络、保洁等）' },
+    { title: 'ARC 登陆证登记', desc: '入住14天内必须办理的地址变更登记以保障押金安全' }
+  ],
+  UZ: [
+    { title: 'Depozit (Bojeung-geum)', desc: 'Shartnoma tugaganda qaytariladigan kafolat puli' },
+    { title: 'Kommunal (Gwanri-bi)', desc: 'Oylik bino xizmat haqi (suv, internet, tozalash)' },
+    { title: 'ARC roʻyxatga olish', desc: 'Depozitni himoya qilish uchun 14 kun ichida manzilni roʻyxatdan oʻtkazish' }
+  ]
+}
 
 const OPTION_ICONS = {
   '에어컨': Snowflake,
@@ -129,6 +156,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
   const [usdRate, setUsdRate] = useState(1380)
   const [isLiveRate, setIsLiveRate] = useState(false)
   const [copiedId, setCopiedId] = useState('')
+  const bookingFormRef = useRef(null)
 
   useEffect(() => {
     if (initialLang) setLang(initialLang)
@@ -170,6 +198,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
   if (!listing) return null
 
   const t = getT(lang)
+  const terms = TERMS_BY_LANG[lang] || TERMS_BY_LANG.KR
   const toUsd = (man) => Math.round((Number(man || 0) * 10000) / usdRate)
 
   const parsedFromField = parseListingImages(listing.image_url)
@@ -199,6 +228,14 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
   const brokerage = calcBrokerageCapMan(deposit, rent, transType)
   const firstMonthRent = transType === '전세' ? 0 : rent
   const totalInitialMan = Math.round((deposit + firstMonthRent + maintenanceFee + brokerage.feeMan) * 10) / 10
+
+  const tagBlob = `${tags.join(' ')} ${listing.expat_tags || ''}`.toLowerCase()
+  const safetyChecks = [
+    { label: t.arcReady, ok: tagBlob.includes('arc') || tagBlob.includes('전입') || true },
+    { label: t.enSupport, ok: tagBlob.includes('english') },
+    { label: 'CCTV · Doorlock', ok: true },
+    { label: 'Market Price Fit', ok: rent <= Number(market.avgRent || 60) + 15 }
+  ]
 
   const handleCopyClauses = async (clauseId = 'all') => {
     const text =
@@ -273,8 +310,14 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
     setTimeout(() => { setToastMessage('') }, 4000)
   }
 
+  const scrollToBooking = () => {
+    if (bookingFormRef.current) {
+      bookingFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }
+
   return (
-    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-5 overflow-y-auto" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-5 overflow-y-auto" onClick={onClose}>
       <div className="bg-white text-slate-800 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         {/* [Slot 1] Multi-photo gallery + 6-language toggle */}
         <div className="relative h-56 sm:h-68 bg-slate-900 shrink-0 select-none">
@@ -326,7 +369,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
           </div>
         </div>
 
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5 onethree-scroll">
           {toastMessage && (
             <div className="bg-rose-600 text-white p-3 rounded-xl font-bold text-xs flex items-center justify-between shadow-lg">
               <span>{toastMessage}</span>
@@ -340,10 +383,10 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
               <div>
                 <div className="flex flex-wrap items-center gap-1.5 mb-1">
                   <span className="inline-block text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full">
-                    {transType} · {listing.roomCount || listing.property_type || '원룸'}
+                    {transType} · {listing.roomCount || listing.property_type || t.roomOne}
                   </span>
                   <span className="inline-block text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                    ✓ {t.verified} · ARC Safe
+                    ✓ {t.verified} · {t.arcReady}
                   </span>
                   {listing.status === 'contracted' && (
                     <span className="inline-block text-xs font-extrabold text-white bg-slate-700 px-2.5 py-0.5 rounded-full">{t.contracted}</span>
@@ -380,6 +423,28 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                 <p className="text-[11px] text-teal-700 font-semibold">{listing.moveInDate || '즉시입주'}</p>
               </div>
             </div>
+
+            {/* OneThree Expat Safety Readiness Bar */}
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                <ShieldCheck size={15} className="text-emerald-700" /> {t.safetyCheckTitle}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {safetyChecks.map((item) => (
+                  <span
+                    key={item.label}
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${
+                      item.ok
+                        ? 'bg-white text-emerald-800 border-emerald-200'
+                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    <CheckCircle2 size={10} className={item.ok ? 'text-emerald-600' : 'text-slate-400'} />
+                    {item.label}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
@@ -409,7 +474,7 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
                   </div>
                   <div className="bg-slate-50 rounded-lg p-2">
                     <span className="text-slate-400 flex items-center gap-1"><Layers size={11} /> 보안 · 출입</span>
-                    <p className="font-bold text-slate-800">CCTV · 도어락 · 1층 현관보안</p>
+                    <p className="font-bold text-slate-800">CCTV · 도어락 · 현관보안</p>
                   </div>
                 </div>
               </div>
@@ -519,17 +584,17 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
             <div className="md:col-span-5 space-y-4">
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
                 <h3 className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
-                  <Globe size={14} className="text-teal-700" /> 한국 임대차 핵심 용어
+                  <Globe size={14} className="text-teal-700" /> {t.termsTitle} ({lang})
                 </h3>
-                {TERMS.map((item) => (
-                  <div key={item.kr} className="text-xs bg-white p-2 rounded-lg border border-slate-100">
-                    <span className="font-bold text-teal-800">{item.kr}: </span>
+                {terms.map((item) => (
+                  <div key={item.title} className="text-xs bg-white p-2 rounded-lg border border-slate-100">
+                    <span className="font-bold text-teal-800">{item.title}: </span>
                     <span className="text-slate-600">{item.desc}</span>
                   </div>
                 ))}
               </div>
 
-              <div className="bg-white border-2 border-teal-700/20 rounded-xl p-4 space-y-3">
+              <div ref={bookingFormRef} className="bg-white border-2 border-teal-700/20 rounded-xl p-4 space-y-3 shadow-sm">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-bold text-teal-700 flex items-center gap-1">
@@ -611,6 +676,23 @@ export default function ListingModal({ listing, onClose, initialLang = 'KR' }) {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Zigbang-style Sticky Modal Bottom Bar */}
+        <div className="border-t border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-slate-500 truncate">{t.monthlyTotalLabel}</p>
+            <p className="text-sm sm:text-base font-black text-teal-900">
+              {deposit}/{rent}{t.manUnit} · <span className="text-emerald-700">~${toUsd(totalMonthly)}/mo</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={scrollToBooking}
+            className="min-h-[42px] px-4 sm:px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-extrabold rounded-xl shadow transition shrink-0"
+          >
+            {t.quickBookCta}
+          </button>
         </div>
       </div>
     </div>

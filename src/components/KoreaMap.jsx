@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react'
-import { MapPin, Navigation, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
+import { MapPin, Navigation, ZoomIn, ZoomOut, RotateCcw, DollarSign, ArrowRight } from 'lucide-react'
 import { getT } from '../lib/i18n'
+import { parseListingImages } from '../lib/supabase'
+
+const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=400&q=80'
 
 const REGION_VIEWBOX = {
   all: '0 0 380 420',
@@ -75,8 +78,11 @@ export default function KoreaMap({
   lang = 'KR'
 }) {
   const [zoomScale, setZoomScale] = useState(1)
+  const [pinCurrency, setPinCurrency] = useState('KRW')
   const t = getT(lang)
   const activeId = hoveredListingId ?? highlightedId
+
+  const toUsd = (krwMan) => Math.round((Number(krwMan || 0) * 10000) / 1380)
 
   const regions = [
     { id: 'all', label: t.regionAll },
@@ -103,6 +109,11 @@ export default function KoreaMap({
     })
   }, [listings, activeId])
 
+  const activeListing = useMemo(
+    () => listings.find((item) => item?.id === activeId) || null,
+    [listings, activeId]
+  )
+
   const viewBox = useMemo(() => {
     const baseStr = REGION_VIEWBOX[selectedRegion] || REGION_VIEWBOX.all
     if (zoomScale === 1) return baseStr
@@ -119,9 +130,13 @@ export default function KoreaMap({
     if (onSelectRegion) onSelectRegion(id)
   }
 
+  const activeThumb = activeListing
+    ? activeListing.images?.[0] || parseListingImages(activeListing.image_url)[0] || FALLBACK_IMG
+    : FALLBACK_IMG
+
   return (
     <div className="bg-slate-900 text-white rounded-none lg:rounded-2xl border border-slate-700 h-full flex flex-col overflow-hidden shadow-inner">
-      <div className="px-3 py-2 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between gap-2 overflow-x-auto">
+      <div className="px-3 py-2 bg-slate-800/95 border-b border-slate-700 flex items-center justify-between gap-2 overflow-x-auto">
         <div className="flex items-center gap-1.5 shrink-0">
           {regions.map((reg) => (
             <button
@@ -138,12 +153,47 @@ export default function KoreaMap({
             </button>
           ))}
         </div>
-        <span className="text-[11px] text-slate-400 hidden sm:flex items-center gap-1 shrink-0">
-          <Navigation size={12} className="text-teal-400" /> {t.clickPinHint}
-        </span>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {/* KRW vs USD Price Pin Switch */}
+          <div className="flex items-center bg-slate-900/90 border border-slate-700 rounded-lg p-0.5 text-[10px] font-extrabold">
+            <button
+              type="button"
+              onClick={() => setPinCurrency('KRW')}
+              className={`px-2 py-0.5 rounded transition ${
+                pinCurrency === 'KRW' ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {t.pinModeKrw}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPinCurrency('USD')}
+              className={`px-2 py-0.5 rounded transition flex items-center gap-0.5 ${
+                pinCurrency === 'USD' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <DollarSign size={10} /> USD
+            </button>
+          </div>
+
+          <span className="text-[11px] text-slate-400 hidden xl:flex items-center gap-1">
+            <Navigation size={12} className="text-teal-400" /> {t.clickPinHint}
+          </span>
+        </div>
       </div>
 
-      <div className="relative flex-1 flex items-center justify-center bg-gradient-to-b from-slate-900 via-slate-800 to-teal-950/60 p-2 overflow-hidden">
+      <div className="relative flex-1 flex items-center justify-center bg-gradient-to-b from-slate-900 via-slate-800 to-teal-950/70 p-2 overflow-hidden">
+        {/* GIS Grid Backdrop */}
+        <svg className="absolute inset-0 w-full h-full opacity-15 pointer-events-none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="gis-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+              <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#94a3b8" strokeWidth="0.6" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#gis-grid)" />
+        </svg>
+
         {/* Zoom Controls */}
         <div className="absolute top-3 right-3 z-20 flex flex-col gap-1 bg-slate-900/90 border border-slate-700 rounded-xl p-1 shadow-lg">
           <button
@@ -177,14 +227,23 @@ export default function KoreaMap({
           )}
         </div>
 
-        <svg viewBox={viewBox} className="w-full h-full max-h-[600px] select-none transition-all duration-300">
-          {/* 대한민국 본토 및 제주도 실루엣 */}
+        <svg viewBox={viewBox} className="w-full h-full max-h-[600px] select-none transition-all duration-300 relative z-10">
+          {/* 대한민국 본토 및 제주도 실루엣 + 주요 간선 라인 */}
           <path
             d="M115,65 L175,45 L235,58 L255,115 L275,180 L292,265 L272,312 L220,322 L175,335 L112,332 L96,275 L108,215 L92,165 L102,115 Z"
             fill="#1e293b"
             stroke="#334155"
             strokeWidth="2.5"
             strokeLinejoin="round"
+          />
+          {/* 서울~대전~대구~부산 KTX/고속도로 라인 느낌 */}
+          <path
+            d="M145,118 Q155,165 165,215 T242,252 T268,298"
+            fill="none"
+            stroke="#0f766e"
+            strokeWidth="1.2"
+            strokeDasharray="3,3"
+            opacity="0.55"
           />
           <ellipse cx="118" cy="382" rx="28" ry="12" fill="#1e293b" stroke="#334155" strokeWidth="2" />
 
@@ -242,7 +301,12 @@ export default function KoreaMap({
             if (!item) return null
             const { x, y } = getPinCoords(item, idx)
             const isHighlighted = activeId === item.id
-            const label = `${Number(item.deposit || 0)}/${Number(item.monthly_rent || 0)}`
+            const totalMan = Number(item.monthly_rent || 0) + Number(item.maintenance_fee || 0)
+            const label =
+              pinCurrency === 'USD'
+                ? `$${toUsd(totalMan)}/m`
+                : `${Number(item.deposit || 0)}/${Number(item.monthly_rent || 0)}`
+
             return (
               <g
                 key={item.id}
@@ -256,9 +320,9 @@ export default function KoreaMap({
                   <circle cx="0" cy="-6" r="24" fill="#f43f5e" opacity="0.32" />
                 )}
                 <rect
-                  x={isHighlighted ? -27 : -23}
+                  x={isHighlighted ? -28 : -24}
                   y={isHighlighted ? -18 : -15}
-                  width={isHighlighted ? 54 : 46}
+                  width={isHighlighted ? 56 : 48}
                   height={isHighlighted ? 20 : 17}
                   rx="8"
                   fill={isHighlighted ? '#f43f5e' : item.status === 'contracted' ? '#475569' : '#0f766e'}
@@ -270,7 +334,7 @@ export default function KoreaMap({
                   y={isHighlighted ? -5 : -4}
                   textAnchor="middle"
                   fill="#ffffff"
-                  fontSize={isHighlighted ? '9.5' : '8.5'}
+                  fontSize={isHighlighted ? '9.2' : '8.2'}
                   fontWeight="bold"
                 >
                   {label}
@@ -280,13 +344,36 @@ export default function KoreaMap({
           })}
         </svg>
 
-        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-          <div className="bg-slate-900/85 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] text-slate-300 flex items-center gap-2 pointer-events-auto">
+        {/* Zigbang-style Floating Hover Preview Card */}
+        {activeListing && (
+          <div
+            onClick={() => onSelectListing && onSelectListing(activeListing)}
+            className="absolute bottom-12 right-3 z-20 w-72 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 p-2.5 flex items-center gap-2.5 cursor-pointer hover:border-teal-500 transition"
+          >
+            <img
+              src={activeThumb}
+              alt={activeListing.title}
+              className="w-16 h-16 rounded-lg object-cover shrink-0 bg-slate-200"
+              onError={(e) => { e.target.src = FALLBACK_IMG }}
+            />
+            <div className="flex-1 min-w-0 space-y-0.5">
+              <p className="text-[11px] font-extrabold text-slate-900 truncate">{activeListing.title}</p>
+              <p className="text-xs font-black text-teal-800">
+                {activeListing.deposit} / {activeListing.monthly_rent}{t.manUnit} · ~${toUsd(Number(activeListing.monthly_rent || 0) + Number(activeListing.maintenance_fee || 0))}/mo
+              </p>
+              <p className="text-[10px] text-slate-500 truncate">{activeListing.subway || activeListing.neighborhood}</p>
+            </div>
+            <ArrowRight size={15} className="text-teal-700 shrink-0" />
+          </div>
+        )}
+
+        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+          <div className="bg-slate-900/90 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] text-slate-300 flex items-center gap-2 pointer-events-auto">
             <MapPin size={13} className="text-teal-400" />
             <span>{t.pinsShown} {listings.length}{t.unitCount ? ` ${t.unitCount}` : ''}</span>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2.5 bg-slate-900/85 border border-slate-700 px-2.5 py-1.5 rounded-lg text-[10px] text-slate-300">
+          <div className="hidden sm:flex items-center gap-2.5 bg-slate-900/90 border border-slate-700 px-2.5 py-1.5 rounded-lg text-[10px] text-slate-300">
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-teal-700 border border-white/70" /> Active</span>
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-rose-500 border border-white/70" /> Hover</span>
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-600 border border-white/70" /> {t.contracted}</span>
