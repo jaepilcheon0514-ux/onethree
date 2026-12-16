@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { MapPin, DollarSign, RotateCcw, ArrowRight, Plus, Minus } from 'lucide-react'
-import { getT, CITY_LABELS, translateListing } from '../lib/i18n'
+import { getT, CITY_LABELS, translateListing, translatePhrase } from '../lib/i18n'
 import { parseListingImages } from '../lib/supabase'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=400&q=80'
@@ -78,6 +78,8 @@ function resolveCoords(item, idx) {
   return [base.lat + offsetLat, base.lng + offsetLng]
 }
 
+const LANG_CODE_MAP = { KR: 'ko', EN: 'en', VN: 'vi', TH: 'th', CN: 'zh', UZ: 'uz' }
+
 export default function KoreaMap({
   listings = [],
   selectedRegion = 'all',
@@ -93,10 +95,13 @@ export default function KoreaMap({
   const mapRef = useRef(null)
   const labelsLayerRef = useRef(null)
   const markersLayerRef = useRef(null)
+  const clickLayerRef = useRef(null)
   const callbacksRef = useRef({ onSelectListing, onHoverListing })
 
   const [pinCurrency, setPinCurrency] = useState('KRW')
   const [activeDistrictId, setActiveDistrictId] = useState('')
+  const [clickedLocation, setClickedLocation] = useState(null)
+  const [addressLoading, setAddressLoading] = useState(false)
   const t = getT(lang)
   const activeId = hoveredListingId ?? highlightedId
 
@@ -159,9 +164,16 @@ export default function KoreaMap({
 
     const labelsLayer = L.layerGroup().addTo(map)
     const markersLayer = L.layerGroup().addTo(map)
+    const clickLayer = L.layerGroup().addTo(map)
     mapRef.current = map
     labelsLayerRef.current = labelsLayer
     markersLayerRef.current = markersLayer
+    clickLayerRef.current = clickLayer
+
+    map.on('click', (e) => {
+      const { lat, lng } = e.latlng
+      setClickedLocation({ lat, lng, address: '' })
+    })
 
     const ro = new ResizeObserver(() => {
       map.invalidateSize()
@@ -174,6 +186,7 @@ export default function KoreaMap({
       mapRef.current = null
       labelsLayerRef.current = null
       markersLayerRef.current = null
+      clickLayerRef.current = null
     }
   }, [])
 
@@ -279,6 +292,71 @@ export default function KoreaMap({
 
   const handleDistrictClick = (chip) => {
     const nextId = activeDistrictId === chip.id ? '' : chip.id
+  // Reverse Geocoding & Translation Effect for Map Clicks
+  useEffect(() => {
+    if (!clickedLocation?.lat || !clickedLocation?.lng) return
+    let isCancelled = false
+    setAddressLoading(true)
+
+    const targetLangCode = LANG_CODE_MAP[lang] || 'en'
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${clickedLocation.lat}&lon=${clickedLocation.lng}&zoom=16&addressdetails=1&accept-language=${targetLangCode}`
+
+    fetch(url)
+      .then((res) => res.json())
+      .then((data) => {
+        if (isCancelled) return
+        const rawAddr = data?.display_name || ''
+        const formatted = translatePhrase(rawAddr, lang)
+        setClickedLocation((prev) =>
+          prev
+            ? {
+                ...prev,
+                address: formatted || rawAddr || `${prev.lat.toFixed(4)}, ${prev.lng.toFixed(4)}`
+              }
+            : null
+        )
+      })
+      .catch(() => {
+        if (isCancelled) return
+        setClickedLocation((prev) =>
+          prev ? { ...prev, address: `${prev.lat.toFixed(4)}, ${prev.lng.toFixed(4)}` } : null
+        )
+      })
+      .finally(() => {
+        if (!isCancelled) setAddressLoading(false)
+      })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [clickedLocation?.lat, clickedLocation?.lng, lang])
+
+  // Render Click Marker & Leaflet Popup
+  useEffect(() => {
+    const layer = clickLayerRef.current
+    if (!layer) return
+    layer.clearLayers()
+
+    if (!clickedLocation) return
+
+    const icon = L.divIcon({
+      className: 'onethree-leaflet-icon',
+      html: `<div class="w-7 h-7 bg-amber-500 border-2 border-white text-slate-900 font-extrabold rounded-full flex items-center justify-center shadow-lg transform -translate-x-1/2 -translate-y-1/2 text-xs">📍</div>`,
+      iconSize: [0, 0]
+    })
+
+    const marker = L.marker([clickedLocation.lat, clickedLocation.lng], { icon, zIndexOffset: 2000 })
+    const popupContent = `
+      <div style="font-family: sans-serif; padding: 4px;">
+        <div style="font-size: 11px; font-weight: bold; color: #0f766e; margin-bottom: 2px;">📍 ${t.clickedAddressTitle || '선택한 위치 주소'}</div>
+        <div style="font-size: 12px; font-weight: 600; color: #1e293b; max-width: 220px; word-break: keep-all;">
+          ${addressLoading ? (t.loadingAddress || '주소 번역 중...') : (clickedLocation.address || '')}
+        </div>
+      </div>
+    `
+    marker.bindPopup(popupContent, { offset: [0, -12], autoPan: false }).openPopup()
+    marker.addTo(layer)
+  }, [clickedLocation, addressLoading, lang, t])
     setActiveDistrictId(nextId)
     if (nextId) {
       mapRef.current?.flyTo(chip.center, chip.zoom, { duration: 0.6 })
@@ -376,6 +454,37 @@ export default function KoreaMap({
       <div className="relative flex-1 min-h-0 bg-slate-100">
         <div ref={containerRef} className="w-full h-full z-10" />
 
+        {/* Clicked Map Location Translated Address Card */}
+        {clickedLocation && (
+          <div className="absolute top-3 left-3 z-20 max-w-sm bg-slate-900/95 text-white rounded-xl shadow-xl border border-slate-700 p-2.5 flex items-start gap-2 backdrop-blur transition">
+            <MapPin size={16} className="text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <span className="text-[10px] font-extrabold text-amber-300 uppercase tracking-wider">
+                  {t.clickedAddressTitle || '선택한 위치 주소'}
+                </span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-teal-800 text-teal-100 font-bold">
+                  {lang}
+                </span>
+              </div>
+              <p className="text-xs font-bold text-slate-100 leading-snug break-words">
+                {addressLoading ? (
+                  <span className="text-slate-400 animate-pulse">{t.loadingAddress || '주소 번역 중...'}</span>
+                ) : (
+                  clickedLocation.address
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setClickedLocation(null)}
+              className="text-slate-400 hover:text-white p-0.5 transition shrink-0 text-xs font-bold ml-1"
+              aria-label="Close"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         {/* Map Zoom Controls */}
         <div className="absolute top-3 right-3 z-20 flex flex-col bg-white border border-slate-200 rounded-xl shadow-md overflow-hidden">
           <button
