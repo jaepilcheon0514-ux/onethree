@@ -149,6 +149,48 @@ export async function createCloudListing(payload) {
   }
 }
 
+export async function updateCloudListing(id, payload) {
+  if (String(id).startsWith('local-')) {
+    const existing = readLocalArray(LOCAL_LISTINGS_KEY)
+    let updatedRow = null
+    const next = existing.map((item) => {
+      if (String(item.id) === String(id)) {
+        updatedRow = { ...item, ...payload, id: item.id }
+        return updatedRow
+      }
+      return item
+    })
+    writeLocalArray(LOCAL_LISTINGS_KEY, next)
+    return mapDbRowToListing(updatedRow || { ...payload, id })
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('listings')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single()
+    if (error) throw error
+    return mapDbRowToListing(data)
+  } catch (err) {
+    const existing = readLocalArray(LOCAL_LISTINGS_KEY)
+    if (existing.some((item) => String(item.id) === String(id))) {
+      let updatedRow = null
+      const next = existing.map((item) => {
+        if (String(item.id) === String(id)) {
+          updatedRow = { ...item, ...payload, id: item.id }
+          return updatedRow
+        }
+        return item
+      })
+      writeLocalArray(LOCAL_LISTINGS_KEY, next)
+      return mapDbRowToListing(updatedRow)
+    }
+    throw err
+  }
+}
+
 export async function updateCloudListingStatus(id, status) {
   if (String(id).startsWith('local-')) {
     const existing = readLocalArray(LOCAL_LISTINGS_KEY)

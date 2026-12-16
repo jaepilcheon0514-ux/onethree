@@ -2,15 +2,17 @@ import React, { useState, useEffect } from 'react'
 import {
   Building2, PlusCircle, ClipboardList, MessageSquare, CheckCircle2,
   Trash2, RefreshCw, ShieldCheck, Lock, User, KeyRound, Sparkles,
-  AlertCircle, Search, Loader2, ImagePlus, Check, ArrowLeft, LogOut, Calendar, Phone
+  AlertCircle, Search, Loader2, ImagePlus, Check, ArrowLeft, LogOut, Calendar, Phone, Pencil
 } from 'lucide-react'
 import {
   uploadListingImage,
   createCloudListing,
+  updateCloudListing,
   updateCloudListingStatus,
   deleteCloudListing,
   fetchCloudInquiries,
-  updateCloudInquiryStatus
+  updateCloudInquiryStatus,
+  parseListingImages
 } from '../lib/supabase'
 
 const PRESET_IMAGES = [
@@ -78,6 +80,17 @@ export default function RealtorPortal({
   const [engAddr, setEngAddr] = useState('')
   const [addrLoading, setAddrLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+
+  const INITIAL_FORM = {
+    title: '', city: '서울', neighborhood: '마포구 연남동', subway: '홍대입구역 도보 4분',
+    transType: '월세', roomType: '원룸', deposit: '1000', rent: '65', fee: '10',
+    areaM2: '23.5', floor: '3층 / 5층', direction: '남향', moveInDate: '즉시입주 가능',
+    elevator: true, parking: false,
+    options: ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
+    tags: ['English-Speaking Agent', 'ARC 전입신고'],
+    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.', descEn: ''
+  }
 
   const loadInquiries = async () => {
     setLoadingInquiries(true)
@@ -273,6 +286,52 @@ export default function RealtorPortal({
     e.target.value = ''
   }
 
+  const handleStartEdit = (item) => {
+    setEditingId(item.id)
+    setF({
+      title: item.title || '',
+      city: item.city || '서울',
+      neighborhood: item.neighborhood || '',
+      subway: item.subway || '',
+      transType: item.transaction_type || '월세',
+      roomType: item.roomCount || '원룸',
+      deposit: String(item.deposit ?? 0),
+      rent: String(item.monthly_rent ?? 0),
+      fee: String(item.maintenance_fee ?? 0),
+      areaM2: String(item.area_m2 ?? 23),
+      floor: item.floor || '3층 / 5층',
+      direction: item.direction || '남향',
+      moveInDate: item.moveInDate || '즉시입주 가능',
+      elevator: item.elevator !== false,
+      parking: Boolean(item.parking),
+      options: Array.isArray(item.options) ? item.options : ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
+      tags: Array.isArray(item.tags) ? item.tags : ['English-Speaking Agent', 'ARC 전입신고'],
+      descKr: item.description_kr || '',
+      descEn: item.description_en || ''
+    })
+    const existingImgs = Array.isArray(item.images) && item.images.length > 0
+      ? item.images
+      : parseListingImages(item.image_url)
+    setPhotos(
+      existingImgs.map((url, idx) => ({
+        id: `existing-${idx}-${Date.now()}`,
+        url,
+        file: null,
+        isSample: false
+      }))
+    )
+    setEngAddr('')
+    setActiveTab('post')
+  }
+
+  const handleCancelEdit = () => {
+    setEditingId(null)
+    setF(INITIAL_FORM)
+    setPhotos([])
+    setEngAddr('')
+    setActiveTab('listings')
+  }
+
   const handlePostSubmit = async (e) => {
     e.preventDefault()
     if (photos.length === 0) {
@@ -292,7 +351,7 @@ export default function RealtorPortal({
       const coords = CITY_COORDS[f.city] || { lat: 37.5665, lng: 126.9780 }
       const propMap = { '원룸': 'Studio', '투룸': 'Apartment', '오피스텔': 'Officetel', '아파트': 'Apartment' }
 
-      await createCloudListing({
+      const payload = {
         title: f.title.trim(),
         city: f.city,
         district: `${f.city} ${f.neighborhood}`,
@@ -305,8 +364,6 @@ export default function RealtorPortal({
         monthly_rent: Number(f.rent) || 0,
         maintenance_fee: Number(f.fee) || 0,
         area_m2: Number(f.areaM2) || 23.0,
-        lat: coords.lat + (Math.random() - 0.5) * 0.03,
-        lng: coords.lng + (Math.random() - 0.5) * 0.03,
         tags: f.tags,
         description_kr: f.descKr,
         description_en: f.descEn.trim() || `${f.descKr} (${engAddr || f.neighborhood})`,
@@ -321,15 +378,30 @@ export default function RealtorPortal({
         },
         agent_id: agent.id,
         agent_name: agent.name
-      })
+      }
 
-      setPhotos([])
-      setF({ ...f, title: '' })
-      onListingsChanged()
-      setActiveTab('listings')
-      alert('신규 매물이 클라우드에 등록되었습니다!')
+      if (editingId) {
+        await updateCloudListing(editingId, payload)
+        setEditingId(null)
+        setF(INITIAL_FORM)
+        setPhotos([])
+        onListingsChanged()
+        setActiveTab('listings')
+        alert('매물 정보가 수정되었습니다!')
+      } else {
+        await createCloudListing({
+          ...payload,
+          lat: coords.lat + (Math.random() - 0.5) * 0.03,
+          lng: coords.lng + (Math.random() - 0.5) * 0.03
+        })
+        setPhotos([])
+        setF(INITIAL_FORM)
+        onListingsChanged()
+        setActiveTab('listings')
+        alert('신규 매물이 클라우드에 등록되었습니다!')
+      }
     } catch (err) {
-      alert(`매물 등록 오류: ${err.message}`)
+      alert(`매물 ${editingId ? '수정' : '등록'} 오류: ${err.message}`)
     } finally {
       setSubmitting(false)
     }
@@ -411,10 +483,15 @@ export default function RealtorPortal({
             <ClipboardList size={15} /> 등록 매물 관리 ({cloudListings.length})
           </button>
           <button
-            onClick={() => setActiveTab('post')}
+            onClick={() => {
+              setEditingId(null)
+              setF(INITIAL_FORM)
+              setPhotos([])
+              setActiveTab('post')
+            }}
             className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 whitespace-nowrap transition ${activeTab === 'post' ? 'bg-teal-800 text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-50 border'}`}
           >
-            <PlusCircle size={15} /> 신규 매물 등록
+            <PlusCircle size={15} /> {editingId ? '매물 수정 중' : '신규 매물 등록'}
           </button>
         </div>
 
@@ -515,6 +592,12 @@ export default function RealtorPortal({
 
                       <div className="flex items-center gap-2 shrink-0">
                         <button
+                          onClick={() => handleStartEdit(item)}
+                          className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 flex items-center gap-1 transition"
+                        >
+                          <Pencil size={13} /> 수정
+                        </button>
+                        <button
                           onClick={() => handleToggleListingStatus(item)}
                           className={`px-3 py-2 rounded-lg text-xs font-bold border transition ${isContracted ? 'bg-white text-teal-800 border-teal-300 hover:bg-teal-50' : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'}`}
                         >
@@ -538,7 +621,20 @@ export default function RealtorPortal({
 
         {activeTab === 'post' && (
           <form onSubmit={handlePostSubmit} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs max-w-3xl">
-            <h2 className="text-base font-extrabold text-slate-900 border-b pb-3">신규 외국인 친화 매물 등록</h2>
+            <div className="flex items-center justify-between border-b pb-3">
+              <h2 className="text-base font-extrabold text-slate-900">
+                {editingId ? '등록 매물 정보 수정' : '신규 외국인 친화 매물 등록'}
+              </h2>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  수정 취소
+                </button>
+              )}
+            </div>
 
             <div>
               <label className="font-bold text-slate-700 block mb-1">매물 제목 *</label>
@@ -708,10 +804,23 @@ export default function RealtorPortal({
               <textarea rows={2} value={f.descEn} onChange={(e) => setF({ ...f, descEn: e.target.value })} placeholder="영문 번역 결과" className="w-full p-2.5 border rounded-lg bg-slate-50" />
             </div>
 
-            <button type="submit" disabled={submitting} className="w-full py-3 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-extrabold rounded-xl shadow text-sm flex items-center justify-center gap-2">
-              {submitting && <Loader2 size={16} className="animate-spin" />}
-              {submitting ? '클라우드에 매물 등록 중...' : '클라우드 매물 등록 완료'}
-            </button>
+            <div className="flex gap-2">
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  className="px-5 py-3 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-sm"
+                >
+                  취소
+                </button>
+              )}
+              <button type="submit" disabled={submitting} className="flex-1 py-3 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-extrabold rounded-xl shadow text-sm flex items-center justify-center gap-2">
+                {submitting && <Loader2 size={16} className="animate-spin" />}
+                {submitting
+                  ? (editingId ? '수정 사항 저장 중...' : '클라우드에 매물 등록 중...')
+                  : (editingId ? '매물 수정 저장 완료' : '클라우드 매물 등록 완료')}
+              </button>
+            </div>
           </form>
         )}
       </div>

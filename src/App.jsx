@@ -236,20 +236,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden">
-      {/* Slim Top Header (h-14 on desktop) */}
-      <header className="bg-teal-900 text-white px-3 sm:px-4 h-auto min-h-[56px] lg:h-14 flex items-center shadow-md z-40 shrink-0 py-2 lg:py-0">
+      {/* Clean Zigbang-Style White Proptech Header */}
+      <header className="bg-white border-b border-slate-200 text-slate-900 px-3 sm:px-5 h-auto min-h-[56px] lg:h-14 flex items-center z-40 shrink-0 py-2 lg:py-0">
         <div className="w-full flex flex-wrap items-center justify-between gap-2">
           <div
             className="flex items-center gap-2 cursor-pointer"
             onClick={() => { setPage('tenant'); handleReset() }}
           >
-            <Home className="text-teal-300 shrink-0" size={22} />
-            <span className="text-base sm:text-lg font-extrabold tracking-tight">OneThree</span>
+            <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center shadow-sm">
+              <Home size={18} />
+            </div>
+            <span className="text-lg font-black tracking-tight text-slate-900">OneThree</span>
             <span
               className={`hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-semibold ${
                 cloudConnected
-                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
-                  : 'bg-teal-800 text-teal-200'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-slate-100 text-slate-600'
               }`}
             >
               <Cloud size={11} /> {cloudConnected ? t.cloudLive : t.offlineFallback}
@@ -259,14 +261,14 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-1.5">
             {page !== 'realtor' && (
               <>
-                <div className="flex items-center bg-teal-950/60 p-0.5 rounded-lg text-[11px] font-bold border border-teal-700">
+                <div className="flex items-center bg-slate-100 p-0.5 rounded-lg text-[11px] font-bold border border-slate-200">
                   {SUPPORTED_LANGS.map((l) => (
                     <button
                       key={l}
                       type="button"
                       onClick={() => setLang(l)}
-                      className={`px-1.5 sm:px-2 py-1 rounded transition ${
-                        lang === l ? 'bg-teal-500 text-white' : 'text-teal-200 hover:text-white'
+                      className={`px-1.5 sm:px-2 py-1 rounded-md transition ${
+                        lang === l ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       {l}
@@ -277,22 +279,22 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setGuideOpen(true)}
-                  className="flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg bg-teal-800 hover:bg-teal-700 text-teal-100 border border-teal-600 transition"
+                  className="flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
                 >
-                  <BookOpen size={13} className="text-amber-300" />
+                  <BookOpen size={13} className="text-teal-700" />
                   <span className="hidden sm:inline">{t.guide}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => { setPage(page === 'about' ? 'tenant' : 'about'); handleReset() }}
-                  className={`flex items-center gap-1 font-extrabold text-xs px-2.5 py-1.5 rounded-lg transition ${
+                  className={`flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg transition ${
                     page === 'about'
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-slate-700 hover:bg-slate-600 text-white'
+                      ? 'bg-teal-700 text-white'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                   }`}
                 >
-                  <ShieldCheck size={13} className="text-teal-300" />
+                  <ShieldCheck size={13} className={page === 'about' ? 'text-teal-200' : 'text-teal-700'} />
                   <span>{t.about}</span>
                 </button>
               </>
@@ -302,7 +304,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPage('tenant')}
-                className="flex items-center gap-1.5 bg-white text-teal-900 hover:bg-teal-50 font-extrabold text-xs px-3 py-1.5 rounded-lg shadow transition"
+                className="flex items-center gap-1.5 bg-slate-900 text-white hover:bg-slate-800 font-bold text-xs px-3 py-1.5 rounded-lg transition"
               >
                 <ArrowLeft size={14} /> {t.backToTenant}
               </button>
@@ -310,13 +312,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPage('realtor')}
-                className={`flex items-center gap-1.5 font-extrabold text-xs px-3 py-1.5 rounded-lg shadow transition ${
+                className={`flex items-center gap-1.5 font-bold text-xs px-3 py-1.5 rounded-lg transition ${
                   agent
-                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
-                    : 'bg-white text-teal-900 hover:bg-teal-50'
+                    ? 'bg-amber-400 hover:bg-amber-500 text-slate-950'
+                    : 'bg-teal-700 hover:bg-teal-800 text-white'
                 }`}
               >
-                {agent ? <LayoutDashboard size={14} /> : <ShieldCheck size={14} className="text-teal-700" />}
+                {agent ? <LayoutDashboard size={14} /> : <ShieldCheck size={14} />}
                 {agent ? t.realtorCenter : t.realtorLogin}
               </button>
             )}
@@ -355,12 +357,12 @@ export default function App() {
             />
           )}
 
-          {/* Full-Screen Split: Left Feed (w-[430px]) + Sticky Compare Dock + Right Map */}
+          {/* Full-Screen Split: Clean Left Feed (w-[420px]) + Real Leaflet Map (flex-1) */}
           <main className="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-112px)] min-w-0">
             <section
               className={`${
                 mobileView === 'list' ? 'flex' : 'hidden'
-              } lg:flex flex-col w-full lg:w-[430px] shrink-0 lg:h-full border-r border-slate-200 bg-slate-50`}
+              } lg:flex flex-col w-full lg:w-[420px] shrink-0 lg:h-full border-r border-slate-200 bg-slate-50/70`}
             >
               <div className="flex-1 overflow-y-auto onethree-scroll p-3 space-y-2.5">
                 {page === 'about' ? (
@@ -371,13 +373,13 @@ export default function App() {
                   />
                 ) : (
                   <>
-                    {/* Proprietary Expat Trust Micro-Banner */}
-                    <div className="bg-gradient-to-r from-teal-900 to-emerald-800 text-white rounded-xl px-3 py-2 text-[11px] font-bold flex items-center justify-between gap-2 shadow-sm">
+                    {/* Subtle Expat Trust Strip */}
+                    <div className="bg-teal-50/80 border border-teal-100 text-teal-900 rounded-xl px-3 py-2 text-[11px] font-semibold flex items-center justify-between gap-2">
                       <span className="truncate">{t.trustBanner}</span>
                       <button
                         type="button"
                         onClick={() => setGuideOpen(true)}
-                        className="text-[10px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold px-2 py-0.5 rounded shrink-0"
+                        className="text-[10px] text-teal-800 font-extrabold underline shrink-0"
                       >
                         {t.guide}
                       </button>
@@ -388,7 +390,7 @@ export default function App() {
                         {t.listingsHeader} ({filteredListings.length}{t.unitCount})
                       </h2>
                       {cloudListings.length > 0 && (
-                        <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                        <span className="text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">
                           {t.liveBadge} {cloudListings.length}{t.unitCount}
                         </span>
                       )}
@@ -406,7 +408,7 @@ export default function App() {
                         </button>
                       </div>
                     ) : (
-                      <div className="space-y-2 pb-20 lg:pb-3">
+                      <div className="space-y-2.5 pb-20 lg:pb-3">
                         {filteredListings.map((item) => (
                           <ListingCard
                             key={item.id}
@@ -427,9 +429,9 @@ export default function App() {
                 )}
               </div>
 
-              {/* Zigbang/Dabang-style Sticky Bottom Compare Dock */}
+              {/* Sticky Bottom Compare Dock */}
               {page === 'tenant' && compareItems.length > 0 && (
-                <div className="border-t border-slate-200 bg-white px-3 py-2 flex items-center justify-between gap-2 shadow-inner shrink-0">
+                <div className="border-t border-slate-200 bg-white px-3 py-2 flex items-center justify-between gap-2 shrink-0">
                   <div className="flex items-center gap-1.5 overflow-x-auto">
                     {compareItems.map((item) => {
                       const thumb = item.images?.[0] || parseListingImages(item.image_url)[0] || FALLBACK_IMG
