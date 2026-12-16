@@ -31,11 +31,15 @@ export function detectInitialLang() {
 
 export const CITY_LABELS = {
   '서울': { KR: '서울', EN: 'Seoul', VN: 'Seoul', TH: 'โซล', CN: '首尔', UZ: 'Seul', lat: 37.5665, lng: 126.978 },
+  '홍대': { KR: '서울 홍대', EN: 'Hongdae', VN: 'Hongdae', TH: 'ฮงแด', CN: '弘大', UZ: 'Hongdae', lat: 37.5563, lng: 126.923 },
+  '강남': { KR: '서울 강남', EN: 'Gangnam', VN: 'Gangnam', TH: 'กังนัม', CN: '江南', UZ: 'Gangnam', lat: 37.498, lng: 127.0276 },
   '인천': { KR: '인천', EN: 'Incheon', VN: 'Incheon', TH: 'อินชอน', CN: '仁川', UZ: 'Incheon', lat: 37.4563, lng: 126.7052 },
+  '송도': { KR: '인천 송도', EN: 'Songdo', VN: 'Songdo', TH: 'ซงโด', CN: '松岛', UZ: 'Songdo', lat: 37.3895, lng: 126.643 },
   '수원': { KR: '수원', EN: 'Suwon', VN: 'Suwon', TH: 'ซูวอน', CN: '水原', UZ: 'Suwon', lat: 37.2636, lng: 127.0286 },
   '대전': { KR: '대전', EN: 'Daejeon', VN: 'Daejeon', TH: 'แทจอน', CN: '大田', UZ: 'Daejeon', lat: 36.3504, lng: 127.3845 },
   '대구': { KR: '대구', EN: 'Daegu', VN: 'Daegu', TH: 'แทกู', CN: '大邱', UZ: 'Daegu', lat: 35.8714, lng: 128.6014 },
   '부산': { KR: '부산', EN: 'Busan', VN: 'Busan', TH: 'ปูซาน', CN: '釜山', UZ: 'Busan', lat: 35.1796, lng: 129.0756 },
+  '해운대': { KR: '부산 해운대', EN: 'Haeundae', VN: 'Haeundae', TH: 'แฮอุนแด', CN: '海云台', UZ: 'Haeundae', lat: 35.163, lng: 129.163 },
   '광주': { KR: '광주', EN: 'Gwangju', VN: 'Gwangju', TH: 'ควังจู', CN: '光州', UZ: 'Gwangju', lat: 35.1595, lng: 126.8526 },
   '제주': { KR: '제주', EN: 'Jeju', VN: 'Jeju', TH: 'เชจู', CN: '济州', UZ: 'Jeju', lat: 33.4996, lng: 126.5312 }
 }

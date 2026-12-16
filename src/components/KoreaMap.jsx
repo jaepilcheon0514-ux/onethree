@@ -151,10 +151,9 @@ export default function KoreaMap({
       attributionControl: true
     })
 
-    // Use label-free Voyager street tiles so translated city/district labels are rendered cleanly in active lang
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
+    // Use official OpenStreetMap standard tile server (free & stable, without watermark)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19
     }).addTo(map)
 
@@ -223,7 +222,9 @@ export default function KoreaMap({
       const label =
         pinCurrency === 'USD'
           ? `$${toUsd(totalMan)}/m`
-          : `${Number(item.deposit || 0)}/${Number(item.monthly_rent || 0)}`
+          : (lang === 'KR'
+              ? `${Number(item.deposit || 0)}/${Number(item.monthly_rent || 0)}`
+              : `${Number(item.deposit || 0)}/${Number(item.monthly_rent || 0)}${t.manUnit || '만'}`)
 
       const isActive = activeId === item.id
       const isContracted = item.status === 'contracted'
@@ -235,15 +236,25 @@ export default function KoreaMap({
         .filter(Boolean)
         .join(' ')
 
+      const localized = translateListing(item, lang)
+      const tooltipTitle = localized.displayTitle || item.title
+      const tooltipSub = localized.displaySubway || localized.displayNeighborhood || item.city
+
       const icon = L.divIcon({
         className: 'onethree-leaflet-icon',
-        html: `<div class="${cls}">${label}</div>`,
+        html: `<div class="${cls}" title="${tooltipTitle}">${label}</div>`,
         iconSize: [0, 0]
       })
 
       const marker = L.marker(coords, {
         icon,
         zIndexOffset: isActive ? 1000 : 10
+      })
+
+      marker.bindTooltip(`<b>${tooltipTitle}</b><br/><span style="font-size:11px;color:#0f766e;">${label} · ${tooltipSub}</span>`, {
+        direction: 'top',
+        offset: [0, -10],
+        opacity: 0.95
       })
 
       marker.on('click', () => {
@@ -264,7 +275,7 @@ export default function KoreaMap({
 
       marker.addTo(layer)
     })
-  }, [listings, pinCurrency, activeId])
+  }, [listings, pinCurrency, activeId, lang, t])
 
   const handleDistrictClick = (chip) => {
     const nextId = activeDistrictId === chip.id ? '' : chip.id
