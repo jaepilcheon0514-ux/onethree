@@ -1,24 +1,27 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { Search, Heart, RotateCcw, ArrowUpDown, Clock, Scale, X, MapPin, SlidersHorizontal, ChevronDown } from 'lucide-react'
+import {
+  Search, Heart, RotateCcw, ArrowUpDown, Clock, Scale, X, MapPin, SlidersHorizontal, ChevronDown, Crown
+} from 'lucide-react'
 import { getT } from '../lib/i18n'
+import { CURRENCIES } from '../lib/freeApis'
 
 const CITIES = ['전체', '서울', '인천', '경기', '부산', '대구', '대전', '광주', '제주']
 
 export const HUB_FILTERS = [
   { id: 'Hongdae', labelKr: '홍대·연남', labelEn: 'Hongdae', keywords: ['홍대', '연남', 'hongdae', 'yeonnam'] },
-  { id: 'Itaewon', labelKr: '이태원', labelEn: 'Itaewon', keywords: ['이태원', 'itaewon'] },
+  { id: 'Hannam', labelKr: '한남·이태원', labelEn: 'Hannam/Itaewon', keywords: ['이태원', '한남', '용산', 'itaewon', 'hannam'] },
   { id: 'Gangnam', labelKr: '강남', labelEn: 'Gangnam', keywords: ['강남', '역삼', 'gangnam'] },
-  { id: 'Seongsu', labelKr: '성수', labelEn: 'Seongsu', keywords: ['성수', 'seongsu', 'sungsu'] },
-  { id: 'Songdo', labelKr: '송도', labelEn: 'Songdo', keywords: ['송도', 'songdo', 'sendoo'] },
+  { id: 'Seongsu', labelKr: '성수·서울숲', labelEn: 'Seongsu', keywords: ['성수', '서울숲', 'seongsu'] },
+  { id: 'Songdo', labelKr: '송도', labelEn: 'Songdo', keywords: ['송도', 'songdo'] },
   { id: 'KNU', labelKr: '경북대', labelEn: 'KNU', keywords: ['경북대', '산격', 'knu'] },
   { id: 'Keimyung', labelKr: '계명대', labelEn: 'Keimyung', keywords: ['계명대', '신당', '대명', 'keimyung'] },
-  { id: 'Haeundae', labelKr: '해운대', labelEn: 'Haeundae', keywords: ['해운대', 'haeundae'] }
+  { id: 'Haeundae', labelKr: '해운대·마린', labelEn: 'Haeundae', keywords: ['해운대', '마린', 'haeundae'] }
 ]
 
 const EXPAT_CHIPS = [
   { id: 'English', label: 'English Agent' },
   { id: 'ARC', label: 'ARC 전입가능' },
-  { id: 'No Guarantor', label: 'No Guarantor' },
+  { id: 'No Guarantor', label: '무보증·단기' },
   { id: 'Short-Term', label: 'Short-Term' },
   { id: 'Full Option', label: 'Full Option' }
 ]
@@ -34,10 +37,14 @@ export default function FilterBar({
   recentOnly,
   setRecentOnly,
   recentCount = 0,
+  vipOnly,
+  setVipOnly,
   compareCount = 0,
   onOpenCompare,
-  sortBy = 'newest',
+  sortBy = 'recommended',
   setSortBy,
+  currency = 'KRW',
+  setCurrency,
   onReset,
   lang = 'KR'
 }) {
@@ -77,7 +84,8 @@ export default function FilterBar({
   ]
 
   const sortOptions = [
-    { value: 'newest', label: t.sortNewest },
+    { value: 'recommended', label: '👑 상위 부스트 · 추천순' },
+    { value: 'safetyDesc', label: '🛡️ AI 안전점수 높은순' },
     { value: 'totalCostAsc', label: t.sortTotal },
     { value: 'rentAsc', label: t.sortRent },
     { value: 'depositAsc', label: t.sortDeposit },
@@ -106,27 +114,28 @@ export default function FilterBar({
     (filters.roomType && filters.roomType !== '전체' ? 1 : 0) +
     (hasBudgetFilter ? 1 : 0) +
     (activeHub ? 1 : 0) +
+    (vipOnly ? 1 : 0) +
     activeChips.length
 
   return (
-    <div className="bg-white border-b border-slate-200 px-3 lg:px-4 py-2 z-30 shadow-sm shrink-0">
+    <div className="bg-white/95 backdrop-blur border-b border-slate-200 px-3 lg:px-4 py-2 z-30 shadow-sm shrink-0">
       <div className="space-y-1.5">
-        {/* Row 1: Search, City, Deal Type, Room Type, Budget Popover & Sort */}
+        {/* Row 1: Search, Selectors, Budget, Sort & Live Currency */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative flex-1 min-w-[165px] max-w-xs">
-            <Search size={14} className="absolute left-2.5 top-2.5 text-slate-400" />
+          <div className="relative flex-1 min-w-[175px] max-w-xs">
+            <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
               value={filters.keyword || ''}
               onChange={(e) => setFilters({ ...filters, keyword: e.target.value })}
               placeholder={t.searchPlaceholder}
-              className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 focus:bg-white outline-none transition"
+              className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-600 focus:bg-white outline-none transition"
             />
             {filters.keyword && (
               <button
                 type="button"
                 onClick={() => setFilters({ ...filters, keyword: '' })}
-                className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700"
                 aria-label="Clear search"
               >
                 <X size={13} />
@@ -137,7 +146,7 @@ export default function FilterBar({
           <select
             value={filters.city || '전체'}
             onChange={(e) => setFilters({ ...filters, city: e.target.value, hub: '' })}
-            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700 hover:border-teal-500 transition"
+            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl text-slate-700 hover:border-teal-500 transition"
             aria-label="City filter"
           >
             {CITIES.map((c) => (
@@ -150,7 +159,7 @@ export default function FilterBar({
           <select
             value={filters.transType || '전체'}
             onChange={(e) => setFilters({ ...filters, transType: e.target.value })}
-            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700 hover:border-teal-500 transition"
+            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl text-slate-700 hover:border-teal-500 transition"
             aria-label="Deal type filter"
           >
             {transOptions.map((opt) => (
@@ -163,7 +172,7 @@ export default function FilterBar({
           <select
             value={filters.roomType || '전체'}
             onChange={(e) => setFilters({ ...filters, roomType: e.target.value })}
-            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg text-slate-700 hover:border-teal-500 transition"
+            className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl text-slate-700 hover:border-teal-500 transition"
             aria-label="Room type filter"
           >
             {roomOptions.map((opt) => (
@@ -178,7 +187,7 @@ export default function FilterBar({
             <button
               type="button"
               onClick={() => setBudgetOpen((prev) => !prev)}
-              className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border flex items-center gap-1 transition ${
+              className={`px-2.5 py-1.5 text-xs font-bold rounded-xl border flex items-center gap-1 transition ${
                 hasBudgetFilter
                   ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
                   : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -194,7 +203,7 @@ export default function FilterBar({
             </button>
 
             {budgetOpen && (
-              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 p-3.5 z-50 space-y-3">
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-72 bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 z-50 space-y-3">
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-xs font-bold">
                     <span className="text-slate-700">{t.maxDepositLabel}</span>
@@ -259,7 +268,7 @@ export default function FilterBar({
             )}
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 px-2 py-1.5 rounded-lg text-xs">
+          <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 px-2 py-1.5 rounded-xl text-xs">
             <ArrowUpDown size={13} className="text-slate-500 shrink-0" />
             <select
               value={sortBy}
@@ -274,11 +283,41 @@ export default function FilterBar({
               ))}
             </select>
           </div>
+
+          {/* Live Global Currency Switcher */}
+          {setCurrency && (
+            <select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              className="px-2.5 py-1.5 text-xs font-extrabold bg-slate-900 text-amber-300 border border-slate-800 rounded-xl outline-none cursor-pointer"
+              aria-label="Display currency"
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.symbol} {c.code}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
-        {/* Row 2: Expat Chips + Hotspot Chips + Compare / Recent / Wishlist */}
+        {/* Row 2: VIP Chip + Expat Chips + Hub Chips + Quick Toggles */}
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-1 flex-wrap">
+            {setVipOnly && (
+              <button
+                type="button"
+                onClick={() => setVipOnly(!vipOnly)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-black border transition flex items-center gap-1 ${
+                  vipOnly
+                    ? 'bg-slate-950 text-amber-300 border-amber-400 shadow'
+                    : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                }`}
+              >
+                <Crown size={11} /> VIP 시크릿 급매
+              </button>
+            )}
+
             {EXPAT_CHIPS.map((chip) => {
               const active = activeChips.includes(chip.id)
               return (

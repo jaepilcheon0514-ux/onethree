@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react'
 import {
   Building2, PlusCircle, ClipboardList, MessageSquare, CheckCircle2,
   Trash2, RefreshCw, ShieldCheck, Lock, User, KeyRound, Sparkles,
-  AlertCircle, Search, Loader2, ImagePlus, Check, ArrowLeft, LogOut, Calendar, Phone, Pencil
+  AlertCircle, Search, Loader2, ImagePlus, Check, ArrowLeft, LogOut, Calendar, Phone, Pencil,
+  Rocket, Crown, Wallet, FileText
 } from 'lucide-react'
 import {
   uploadListingImage,
@@ -15,6 +16,9 @@ import {
   parseListingImages
 } from '../lib/supabase'
 import { translatePhrase } from '../lib/i18n'
+import { geocodeKoreanAddressFree } from '../lib/freeApis'
+import { getListingBoostTier } from '../lib/commerceStore'
+import { SellerAnalyticsChart } from './DrawnVisuals'
 
 const PRESET_IMAGES = [
   'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&auto=format&fit=crop',
@@ -30,7 +34,7 @@ const CITY_COORDS = {
   '광주': { lat: 35.1595, lng: 126.8526 }, '제주': { lat: 33.4996, lng: 126.5312 }
 }
 
-const TAG_OPTIONS = ['English-Speaking Agent', 'ARC 전입신고', 'Full Option', 'Short-Term', '무보증/단기']
+const TAG_OPTIONS = ['English-Speaking Agent', 'ARC 전입신고', 'Full Option', 'Short-Term', '무보증/단기', 'Escrow Ready']
 const ROOM_OPTIONS = ['에어컨', '세탁기', '냉장고', '인덕션', '전자레인지', '침대', 'Wi-Fi', '도어락']
 
 function compressImageFallback(file, maxWidth = 1000) {
@@ -59,30 +63,18 @@ export default function RealtorPortal({
   onLogout,
   onBackToTenant,
   cloudListings = [],
-  onListingsChanged
+  allListings = [],
+  onListingsChanged,
+  commerceState,
+  onStartCheckout,
+  onUpdateDealStatus,
+  onOpenSellerMembership
 }) {
   const [loginForm, setLoginForm] = useState({ id: '', password: '', code: '' })
   const [loginError, setLoginError] = useState('')
-
-  const [activeTab, setActiveTab] = useState('inquiries')
+  const [activeTab, setActiveTab] = useState('deals')
   const [inquiries, setInquiries] = useState([])
   const [loadingInquiries, setLoadingInquiries] = useState(false)
-
-  const [f, setF] = useState({
-    title: '', city: '서울', neighborhood: '마포구 연남동', subway: '홍대입구역 도보 4분',
-    transType: '월세', roomType: '원룸', deposit: '1000', rent: '65', fee: '10',
-    areaM2: '23.5', floor: '3층 / 5층', direction: '남향', moveInDate: '즉시입주 가능',
-    elevator: true, parking: false,
-    options: ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
-    tags: ['English-Speaking Agent', 'ARC 전입신고'],
-    descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.',
-    descEn: '', descVn: '', descTh: '', descCn: '', descUz: ''
-  })
-  const [photos, setPhotos] = useState([])
-  const [engAddr, setEngAddr] = useState('')
-  const [addrLoading, setAddrLoading] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [editingId, setEditingId] = useState(null)
 
   const INITIAL_FORM = {
     title: '', city: '서울', neighborhood: '마포구 연남동', subway: '홍대입구역 도보 4분',
@@ -90,16 +82,30 @@ export default function RealtorPortal({
     areaM2: '23.5', floor: '3층 / 5층', direction: '남향', moveInDate: '즉시입주 가능',
     elevator: true, parking: false,
     options: ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
-    tags: ['English-Speaking Agent', 'ARC 전입신고'],
+    tags: ['English-Speaking Agent', 'ARC 전입신고', 'Escrow Ready'],
     descKr: '채광이 매우 좋고 보안이 철저한 풀옵션 매물입니다.',
-    descEn: '', descVn: '', descTh: '', descCn: '', descUz: ''
+    descEn: '', descVn: '', descTh: '', descCn: '', descUz: '',
+    boostOption: 'none'
   }
+
+  const [f, setF] = useState(INITIAL_FORM)
+  const [photos, setPhotos] = useState([])
+  const [engAddr, setEngAddr] = useState('')
+  const [resolvedGeo, setResolvedGeo] = useState(null)
+  const [addrLoading, setAddrLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [editingId, setEditingId] = useState(null)
 
   const loadInquiries = async () => {
     setLoadingInquiries(true)
-    const rows = await fetchCloudInquiries()
-    setInquiries(rows)
-    setLoadingInquiries(false)
+    try {
+      const rows = await fetchCloudInquiries()
+      setInquiries(rows)
+    } catch {
+      setInquiries([])
+    } finally {
+      setLoadingInquiries(false)
+    }
   }
 
   useEffect(() => {
@@ -107,9 +113,13 @@ export default function RealtorPortal({
   }, [agent])
 
   if (!agent) {
-    const handleFillDemo = () => {
-      setLoginForm({ id: 'realtor_one', password: 'password2026!', code: 'ONETHREE2026' })
-      setLoginError('')
+    const handleQuickDemoEnter = () => {
+      onLoginSuccess({
+        id: 'realtor_one',
+        name: '공인중개사 김원쓰리 (파트너)',
+        agency: '원쓰리 글로벌 부동산 중개법인',
+        regNo: '11440-2026-00313'
+      })
     }
 
     const handleLoginSubmit = (e) => {
@@ -120,107 +130,116 @@ export default function RealtorPortal({
       }
       const valid = ['ONETHREE2026', '1234'].includes(loginForm.code.trim().toUpperCase())
       if (!valid) {
-        setLoginError('유효하지 않은 공인중개사 인증코드입니다. (힌트: ONETHREE2026 또는 1234)')
+        setLoginError('유효하지 않은 인증코드입니다. (테스트 코드: ONETHREE2026 또는 1234)')
         return
       }
       onLoginSuccess({
         id: loginForm.id.trim(),
-        name: `공인중개사 (${loginForm.id.trim()})`,
-        agency: '원쓰리 글로벌 공인중개사사무소',
+        name: `파트너 (${loginForm.id.trim()})`,
+        agency: '원쓰리 글로벌 부동산 중개법인',
         regNo: '11440-2026-00313'
       })
     }
 
     return (
       <div className="min-h-[calc(100vh-64px)] bg-slate-100 flex items-center justify-center p-4">
-        <div className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
-          <div className="bg-teal-900 text-white p-6 space-y-1">
+        <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-gradient-to-br from-slate-950 via-teal-950 to-slate-900 text-white p-6 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-teal-800 text-amber-300 px-2.5 py-1 rounded-full">
-                <ShieldCheck size={14} /> OneThree Agent Center
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/30 px-2.5 py-1 rounded-full">
+                <ShieldCheck size={13} /> OneThree Seller & Agent Studio
               </span>
-              <button onClick={onBackToTenant} className="text-xs text-teal-200 hover:text-white flex items-center gap-1">
-                <ArrowLeft size={14} /> 세입자 화면으로
+              <button onClick={onBackToTenant} className="text-xs text-slate-300 hover:text-white flex items-center gap-1">
+                <ArrowLeft size={14} /> 탐색 화면
               </button>
             </div>
-            <h1 className="text-xl font-extrabold pt-2">공인중개사 관리자 로그인</h1>
-            <p className="text-xs text-teal-200">매물 등록·상태 관리 및 외국인 세입자 방문 예약을 통합 관리합니다.</p>
+            <h1 className="text-xl font-black pt-1">판매자 · 임대인 · 중개사 센터</h1>
+            <p className="text-xs text-slate-300">매물 등록, 상위 1순위 부스트 결제, 에스크로 정산 및 방문 예약을 통합 관리합니다.</p>
           </div>
 
-          <form onSubmit={handleLoginSubmit} className="p-6 space-y-4 text-sm">
-            {loginError && (
-              <div className="bg-rose-50 text-rose-700 border border-rose-200 px-3 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-2">
-                <AlertCircle size={15} className="shrink-0" /> {loginError}
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">중개사 아이디 (ID)</label>
-              <div className="relative">
-                <User size={15} className="absolute left-3 top-3 text-slate-400" />
-                <input
-                  type="text"
-                  value={loginForm.id}
-                  onChange={(e) => setLoginForm({ ...loginForm, id: e.target.value })}
-                  placeholder="realtor_one"
-                  className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-600 outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">비밀번호 (Password)</label>
-              <div className="relative">
-                <Lock size={15} className="absolute left-3 top-3 text-slate-400" />
-                <input
-                  type="password"
-                  value={loginForm.password}
-                  onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-600 outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="text-xs font-bold text-slate-700">중개사무소 인증코드</label>
-                <span className="text-[11px] text-teal-700 font-semibold">테스트 코드: ONETHREE2026 / 1234</span>
-              </div>
-              <div className="relative">
-                <KeyRound size={15} className="absolute left-3 top-3 text-slate-400" />
-                <input
-                  type="text"
-                  value={loginForm.code}
-                  onChange={(e) => setLoginForm({ ...loginForm, code: e.target.value })}
-                  placeholder="ONETHREE2026"
-                  className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm font-mono uppercase focus:ring-2 focus:ring-teal-600 outline-none"
-                />
-              </div>
-            </div>
-
+          <div className="p-6 space-y-4 text-sm">
             <button
               type="button"
-              onClick={handleFillDemo}
-              className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 border border-slate-200 transition"
+              onClick={handleQuickDemoEnter}
+              className="w-full py-3 bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-md transition"
             >
-              <Sparkles size={14} className="text-teal-700" /> 테스트용 중개사 계정 자동입력
+              <Sparkles size={15} /> 원클릭 판매자 · 중개사 스튜디오 바로 체험하기
             </button>
 
-            <button
-              type="submit"
-              className="w-full py-3 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-sm font-extrabold shadow-md transition"
-            >
-              관리자 페이지 입장하기
-            </button>
-          </form>
+            <div className="relative flex py-1 items-center">
+              <div className="flex-grow border-t border-slate-200" />
+              <span className="flex-shrink mx-3 text-[10px] font-bold text-slate-400">또는 파트너 계정 로그인</span>
+              <div className="flex-grow border-t border-slate-200" />
+            </div>
+
+            <form onSubmit={handleLoginSubmit} className="space-y-3">
+              {loginError && (
+                <div className="bg-rose-50 text-rose-700 border border-rose-200 px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle size={15} className="shrink-0" /> {loginError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">아이디 (ID)</label>
+                <div className="relative">
+                  <User size={15} className="absolute left-3 top-3 text-slate-400" />
+                  <input
+                    type="text"
+                    value={loginForm.id}
+                    onChange={(e) => setLoginForm({ ...loginForm, id: e.target.value })}
+                    placeholder="realtor_one"
+                    className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-teal-600 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">비밀번호</label>
+                <div className="relative">
+                  <Lock size={15} className="absolute left-3 top-3 text-slate-400" />
+                  <input
+                    type="password"
+                    value={loginForm.password}
+                    onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                    placeholder="••••••••"
+                    className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-teal-600 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-1">
+                  <label className="text-xs font-bold text-slate-700">인증코드</label>
+                  <span className="text-[10px] text-teal-700 font-bold">ONETHREE2026 / 1234</span>
+                </div>
+                <div className="relative">
+                  <KeyRound size={15} className="absolute left-3 top-3 text-slate-400" />
+                  <input
+                    type="text"
+                    value={loginForm.code}
+                    onChange={(e) => setLoginForm({ ...loginForm, code: e.target.value })}
+                    placeholder="ONETHREE2026"
+                    className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-xl text-xs font-mono uppercase focus:ring-2 focus:ring-teal-600 outline-none"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-extrabold shadow transition"
+              >
+                파트너 로그인
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     )
   }
 
-  const activeCount = cloudListings.filter((l) => l.status !== 'contracted').length
-  const contractedCount = cloudListings.filter((l) => l.status === 'contracted').length
+  const deals = commerceState?.deals || []
+  const boostedCount = Object.keys(commerceState?.boostedListings || {}).length
+  const manageableListings = cloudListings.length > 0 ? [...cloudListings, ...allListings.slice(0, 6)] : allListings.slice(0, 8)
   const pendingInquiriesCount = inquiries.filter((i) => i.status === 'pending').length
 
   const handleToggleListingStatus = async (item) => {
@@ -229,12 +248,12 @@ export default function RealtorPortal({
       await updateCloudListingStatus(item.id, nextStatus)
       onListingsChanged()
     } catch (err) {
-      alert(`상태 변경 오류: ${err.message}`)
+      alert(`상태 변경 안내: ${err.message}`)
     }
   }
 
   const handleDeleteListing = async (item) => {
-    if (!window.confirm(`'${item.title}' 매물을 클라우드 DB에서 완전히 삭제할까요?`)) return
+    if (!window.confirm(`'${item.title}' 매물을 삭제할까요?`)) return
     try {
       await deleteCloudListing(item.id)
       onListingsChanged()
@@ -249,19 +268,20 @@ export default function RealtorPortal({
       await updateCloudInquiryStatus(inq.id, next)
       loadInquiries()
     } catch (err) {
-      alert(`예약 상태 변경 오류: ${err.message}`)
+      alert(`상태 변경 오류: ${err.message}`)
     }
   }
 
+  // Zero-Key OpenStreetMap Nominatim Geocoding!
   const handleAddressLookup = async () => {
     if (!f.neighborhood.trim()) return
     setAddrLoading(true)
     try {
-      const res = await fetch(`/api/address?keyword=${encodeURIComponent(`${f.city} ${f.neighborhood}`)}`)
-      const data = await res.json()
-      if (data.roadAddr) setEngAddr(data.roadAddr)
-    } catch {
-      setEngAddr(`${f.neighborhood}, ${f.city}, South Korea`)
+      const geo = await geocodeKoreanAddressFree(`${f.city} ${f.neighborhood}`)
+      if (geo) {
+        setEngAddr(geo.roadAddr)
+        if (geo.lat && geo.lng) setResolvedGeo({ lat: geo.lat, lng: geo.lng })
+      }
     } finally {
       setAddrLoading(false)
     }
@@ -277,11 +297,11 @@ export default function RealtorPortal({
     const addrEn = addrStr ? ` (${addrStr})` : ''
 
     return {
-      descEn: formVal.descEn.trim() || `[Verified Expat Listing] Near ${subEn}${addrEn}. Floor: ${translatePhrase(formVal.floor, 'EN')}, Move-in: ${translatePhrase(formVal.moveInDate, 'EN')}. ARC registration supported. (${base})`,
-      descVn: formVal.descVn.trim() || `[Phòng xác minh] Gần ${subVn}${addrEn}. Tầng: ${translatePhrase(formVal.floor, 'VN')}, Dọn vào: ${translatePhrase(formVal.moveInDate, 'VN')}. Hỗ trợ đăng ký ARC. (${base})`,
-      descTh: formVal.descTh.trim() || `[ห้องพักรับรอง] ใกล้ ${subTh}${addrEn}. ชั้น: ${translatePhrase(formVal.floor, 'TH')}, เข้าอยู่: ${translatePhrase(formVal.moveInDate, 'TH')}. รองรับ ARC. (${base})`,
-      descCn: formVal.descCn.trim() || `[认证涉外房源] 靠近 ${subCn}${addrEn}。楼层：${translatePhrase(formVal.floor, 'CN')}，入住：${translatePhrase(formVal.moveInDate, 'CN')}。支持 ARC 登记。（${base}）`,
-      descUz: formVal.descUz.trim() || `[Tasdiqlangan uy] ${subUz}${addrEn} yaqinida. Qavat: ${translatePhrase(formVal.floor, 'UZ')}, Koʻchish: ${translatePhrase(formVal.moveInDate, 'UZ')}. ARC qoʻllab-quvvatlanadi. (${base})`
+      descEn: formVal.descEn.trim() || `[Verified Listing] Near ${subEn}${addrEn}. Floor: ${translatePhrase(formVal.floor, 'EN')}. Escrow & ARC supported. (${base})`,
+      descVn: formVal.descVn.trim() || `[Phòng xác minh] Gần ${subVn}${addrEn}. Hỗ trợ ARC & Escrow. (${base})`,
+      descTh: formVal.descTh.trim() || `[ห้องพักรับรอง] ใกล้ ${subTh}${addrEn}. รองรับ ARC. (${base})`,
+      descCn: formVal.descCn.trim() || `[认证房源] 靠近 ${subCn}${addrEn}。支持安全托管交易。（${base}）`,
+      descUz: formVal.descUz.trim() || `[Tasdiqlangan uy] ${subUz}${addrEn} yaqinida. (${base})`
     }
   }
 
@@ -306,6 +326,7 @@ export default function RealtorPortal({
   const handleStartEdit = (item) => {
     setEditingId(item.id)
     setF({
+      ...INITIAL_FORM,
       title: item.title || '',
       city: item.city || '서울',
       neighborhood: item.neighborhood || '',
@@ -321,36 +342,13 @@ export default function RealtorPortal({
       moveInDate: item.moveInDate || '즉시입주 가능',
       elevator: item.elevator !== false,
       parking: Boolean(item.parking),
-      options: Array.isArray(item.options) ? item.options : ['에어컨', '세탁기', '냉장고', '인덕션', 'Wi-Fi', '도어락'],
-      tags: Array.isArray(item.tags) ? item.tags : ['English-Speaking Agent', 'ARC 전입신고'],
-      descKr: item.description_kr || '',
-      descEn: item.description_en || '',
-      descVn: item.description_vn || '',
-      descTh: item.description_th || '',
-      descCn: item.description_cn || '',
-      descUz: item.description_uz || ''
+      options: Array.isArray(item.options) ? item.options : INITIAL_FORM.options,
+      tags: Array.isArray(item.tags) ? item.tags : INITIAL_FORM.tags,
+      descKr: item.description_kr || ''
     })
-    const existingImgs = Array.isArray(item.images) && item.images.length > 0
-      ? item.images
-      : parseListingImages(item.image_url)
-    setPhotos(
-      existingImgs.map((url, idx) => ({
-        id: `existing-${idx}-${Date.now()}`,
-        url,
-        file: null,
-        isSample: false
-      }))
-    )
-    setEngAddr('')
+    const existingImgs = Array.isArray(item.images) && item.images.length > 0 ? item.images : parseListingImages(item.image_url)
+    setPhotos(existingImgs.map((url, idx) => ({ id: `existing-${idx}-${Date.now()}`, url, file: null, isSample: false })))
     setActiveTab('post')
-  }
-
-  const handleCancelEdit = () => {
-    setEditingId(null)
-    setF(INITIAL_FORM)
-    setPhotos([])
-    setEngAddr('')
-    setActiveTab('listings')
   }
 
   const handlePostSubmit = async (e) => {
@@ -369,16 +367,15 @@ export default function RealtorPortal({
         })
       )
       const validUrls = uploadedUrls.filter(Boolean)
-      const coords = CITY_COORDS[f.city] || { lat: 37.5665, lng: 126.9780 }
+      const fallbackCoords = CITY_COORDS[f.city] || { lat: 37.5665, lng: 126.9780 }
       const propMap = { '원룸': 'Studio', '투룸': 'Apartment', '오피스텔': 'Officetel', '아파트': 'Apartment' }
-
       const translatedDescs = buildMultiLangDescriptions(f, engAddr)
 
       const payload = {
         title: f.title.trim(),
         city: f.city,
         district: `${f.city} ${f.neighborhood}`,
-        neighborhood: engAddr ? `${f.neighborhood} (${engAddr})` : f.neighborhood,
+        neighborhood: engAddr ? `${f.neighborhood} (${engAddr.split(',')[0]})` : f.neighborhood,
         subway: f.subway,
         property_type: propMap[f.roomType] || 'Studio',
         transaction_type: f.transType,
@@ -407,28 +404,40 @@ export default function RealtorPortal({
         agent_name: agent.name
       }
 
+      let savedListing = null
       if (editingId) {
-        await updateCloudListing(editingId, payload)
+        savedListing = await updateCloudListing(editingId, payload)
         setEditingId(null)
-        setF(INITIAL_FORM)
-        setPhotos([])
-        onListingsChanged()
-        setActiveTab('listings')
-        alert('매물 정보가 수정되었습니다!')
       } else {
-        await createCloudListing({
+        savedListing = await createCloudListing({
           ...payload,
-          lat: coords.lat + (Math.random() - 0.5) * 0.03,
-          lng: coords.lng + (Math.random() - 0.5) * 0.03
+          lat: resolvedGeo?.lat || (fallbackCoords.lat + (Math.random() - 0.5) * 0.025),
+          lng: resolvedGeo?.lng || (fallbackCoords.lng + (Math.random() - 0.5) * 0.025)
         })
-        setPhotos([])
-        setF(INITIAL_FORM)
-        onListingsChanged()
-        setActiveTab('listings')
-        alert('신규 매물이 클라우드에 등록되었습니다!')
+      }
+
+      const chosenBoost = f.boostOption
+      setPhotos([])
+      setF(INITIAL_FORM)
+      setResolvedGeo(null)
+      onListingsChanged()
+      setActiveTab('listings')
+
+      // If seller opted for instant Paid Top Boost during registration, launch Checkout immediately!
+      if (chosenBoost !== 'none' && savedListing?.id && onStartCheckout) {
+        const isSuper = chosenBoost === 'super_top'
+        onStartCheckout({
+          type: 'listing_boost',
+          title: isSuper ? '👑 SUPER TOP 최상단 1순위 고정 (14일)' : '⚡ 추천 상위노출 부스트 (7일)',
+          subtitle: `신규 등록 매물: ${savedListing.title}`,
+          amountKrw: isSuper ? 49000 : 19000,
+          meta: { listingId: savedListing.id, tier: chosenBoost, days: isSuper ? 14 : 7 }
+        })
+      } else {
+        alert('매물이 등록되어 지도 및 목록에 즉시 반영되었습니다!')
       }
     } catch (err) {
-      alert(`매물 ${editingId ? '수정' : '등록'} 오류: ${err.message}`)
+      alert(`매물 등록 오류: ${err.message}`)
     } finally {
       setSubmitting(false)
     }
@@ -436,39 +445,40 @@ export default function RealtorPortal({
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-slate-100 pb-12">
+      {/* Top Bar */}
       <div className="bg-white border-b border-slate-200 px-4 py-4">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-900 text-amber-400 flex items-center justify-center font-extrabold">
-              <Building2 size={20} />
+            <div className="w-11 h-11 rounded-2xl bg-slate-950 text-amber-400 flex items-center justify-center shadow">
+              <Building2 size={21} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-extrabold text-slate-900">{agent.agency || '원쓰리 공인중개사사무소'}</h1>
-                <span className="text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2 py-0.5 rounded-full">
-                  인증완료 · {agent.id}
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base sm:text-lg font-black text-slate-900">{agent.agency || '원쓰리 글로벌 부동산'}</h1>
+                <span className="text-[11px] font-black bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-0.5 rounded-full">
+                  플랜: {(commerceState?.sellerPlan || 'seller_free').replace('seller_', '').toUpperCase()}
                 </span>
               </div>
-              <p className="text-xs text-slate-500">등록번호: {agent.regNo || '11440-2026-00313'} · 외국인 임대차 전문 파트너</p>
+              <p className="text-xs text-slate-500">등록번호: {agent.regNo || '11440-2026-00313'} · 에스크로 정산 & 상위노출 부스트 지원</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={onOpenSellerMembership}
+              className="px-3 py-2 text-xs font-black bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 text-slate-950 rounded-xl flex items-center gap-1.5 shadow-sm"
+            >
+              <Crown size={14} /> 파트너 프로 · 상위부스트
+            </button>
             <button
               onClick={() => { onListingsChanged(); loadInquiries() }}
-              className="px-3 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg flex items-center gap-1.5"
+              className="px-3 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl flex items-center gap-1.5"
             >
               <RefreshCw size={14} /> 새로고침
             </button>
             <button
-              onClick={onBackToTenant}
-              className="px-3 py-2 text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg flex items-center gap-1.5"
-            >
-              <ArrowLeft size={14} /> 세입자 화면 보기
-            </button>
-            <button
               onClick={onLogout}
-              className="px-3 py-2 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg flex items-center gap-1.5"
+              className="px-3 py-2 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl flex items-center gap-1.5"
             >
               <LogOut size={14} /> 로그아웃
             </button>
@@ -477,230 +487,277 @@ export default function RealtorPortal({
       </div>
 
       <div className="max-w-7xl mx-auto px-4 pt-5 space-y-5">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div onClick={() => setActiveTab('inquiries')} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm cursor-pointer hover:border-teal-500 transition">
-            <p className="text-xs font-bold text-slate-500">방문 예약 & 신고 접수함</p>
-            <p className="text-2xl font-extrabold text-amber-600 mt-1">{pendingInquiriesCount}건 <span className="text-xs font-normal text-slate-400">/ 전체 {inquiries.length}</span></p>
+        {/* KPI Strip + Drawn Analytics */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-5 grid grid-cols-2 gap-3">
+            <div onClick={() => setActiveTab('deals')} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-teal-500 transition">
+              <p className="text-xs font-bold text-slate-500">에스크로 거래 · 정산</p>
+              <p className="text-2xl font-black text-indigo-700 mt-1">{deals.length}건</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">실시간 예치 & 서명 관리</p>
+            </div>
+            <div onClick={() => setActiveTab('listings')} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-amber-400 transition">
+              <p className="text-xs font-bold text-slate-500">상위 노출 부스트</p>
+              <p className="text-2xl font-black text-amber-600 mt-1">{boostedCount}건</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">검색 최상단 노출 중</p>
+            </div>
+            <div onClick={() => setActiveTab('inquiries')} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-teal-500 transition">
+              <p className="text-xs font-bold text-slate-500">방문 예약 · 문의</p>
+              <p className="text-2xl font-black text-teal-800 mt-1">{pendingInquiriesCount}건 <span className="text-xs font-normal text-slate-400">/ {inquiries.length}</span></p>
+            </div>
+            <div onClick={() => setActiveTab('post')} className="bg-gradient-to-br from-slate-950 to-teal-900 text-white p-4 rounded-2xl shadow-md cursor-pointer hover:opacity-95 transition flex flex-col justify-between">
+              <p className="text-[11px] font-bold text-teal-300">즉시 등록 + 부스트</p>
+              <p className="text-sm font-black flex items-center gap-1.5 mt-1"><PlusCircle size={17} className="text-amber-400" /> 새 매물 올리기</p>
+            </div>
           </div>
-          <div onClick={() => setActiveTab('listings')} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm cursor-pointer hover:border-teal-500 transition">
-            <p className="text-xs font-bold text-slate-500">모집중 매물 (Active)</p>
-            <p className="text-2xl font-extrabold text-teal-800 mt-1">{activeCount}건</p>
-          </div>
-          <div onClick={() => setActiveTab('listings')} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm cursor-pointer hover:border-teal-500 transition">
-            <p className="text-xs font-bold text-slate-500">계약 완료 (Contracted)</p>
-            <p className="text-2xl font-extrabold text-slate-700 mt-1">{contractedCount}건</p>
-          </div>
-          <div onClick={() => setActiveTab('post')} className="bg-teal-800 text-white p-4 rounded-xl shadow-sm cursor-pointer hover:bg-teal-900 transition flex flex-col justify-between">
-            <p className="text-xs font-bold text-teal-200">빠른 작업</p>
-            <p className="text-base font-extrabold flex items-center gap-1.5 mt-1"><PlusCircle size={18} className="text-amber-400" /> + 새 매물 등록하기</p>
+
+          <div className="lg:col-span-7">
+            <SellerAnalyticsChart
+              boostedCount={boostedCount}
+              totalViews={1480 + boostedCount * 420}
+              dealsCount={deals.length}
+            />
           </div>
         </div>
 
+        {/* Navigation Tabs */}
         <div className="flex gap-2 overflow-x-auto border-b border-slate-200 pb-2">
-          <button
-            onClick={() => setActiveTab('inquiries')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 whitespace-nowrap transition ${activeTab === 'inquiries' ? 'bg-teal-800 text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-50 border'}`}
-          >
-            <MessageSquare size={15} /> 상담·방문 예약 & 신고 ({inquiries.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('listings')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 whitespace-nowrap transition ${activeTab === 'listings' ? 'bg-teal-800 text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-50 border'}`}
-          >
-            <ClipboardList size={15} /> 등록 매물 관리 ({cloudListings.length})
-          </button>
-          <button
-            onClick={() => {
-              setEditingId(null)
-              setF(INITIAL_FORM)
-              setPhotos([])
-              setActiveTab('post')
-            }}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 whitespace-nowrap transition ${activeTab === 'post' ? 'bg-teal-800 text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-50 border'}`}
-          >
-            <PlusCircle size={15} /> {editingId ? '매물 수정 중' : '신규 매물 등록'}
-          </button>
+          {[
+            { id: 'deals', label: `에스크로 거래 · 정산 (${deals.length})`, icon: Wallet },
+            { id: 'listings', label: `매물 관리 & 상위부스트 (${manageableListings.length})`, icon: ClipboardList },
+            { id: 'inquiries', label: `방문 예약 & 신고 (${inquiries.length})`, icon: MessageSquare },
+            { id: 'post', label: editingId ? '매물 수정 중' : '신규 매물 등록', icon: PlusCircle }
+          ].map((tb) => {
+            const Icon = tb.icon
+            return (
+              <button
+                key={tb.id}
+                onClick={() => setActiveTab(tb.id)}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 whitespace-nowrap transition ${
+                  activeTab === tb.id
+                    ? 'bg-slate-900 text-white shadow'
+                    : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+                }`}
+              >
+                <Icon size={15} /> {tb.label}
+              </button>
+            )
+          })}
         </div>
 
-        {activeTab === 'inquiries' && (
+        {/* Tab 1: Escrow Deals & Settlements */}
+        {activeTab === 'deals' && (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="p-4 border-b bg-slate-50 flex items-center justify-between">
-              <h2 className="text-sm font-extrabold text-slate-800">외국인 세입자 방문 예약 & 매물 신고 접수함</h2>
-              <span className="text-xs text-slate-500">세입자가 상세창에서 예약·신고 시 실시간 접수됩니다</span>
+              <h2 className="text-sm font-black text-slate-800">실시간 에스크로 계약 · 예치금 정산 현황</h2>
+              <span className="text-xs text-slate-500">임차인이 결제·전자서명 시 이곳에 즉시 표시됩니다</span>
             </div>
-
-            {loadingInquiries ? (
-              <div className="p-10 text-center text-sm text-slate-400">내역을 불러오는 중...</div>
-            ) : inquiries.length === 0 ? (
+            {deals.length === 0 ? (
               <div className="p-10 text-center space-y-2">
-                <p className="text-sm font-bold text-slate-600">아직 접수된 상담·방문 예약이 없습니다.</p>
-                <p className="text-xs text-slate-400">세입자 화면에서 매물 상세보기를 열고 연락처를 입력하면 이곳에 즉시 표시됩니다.</p>
+                <Wallet size={32} className="mx-auto text-slate-300" />
+                <p className="text-sm font-extrabold text-slate-700">접수된 에스크로 계약이 아직 없습니다.</p>
+                <p className="text-xs text-slate-400">임차인이 매물 상세 화면에서 [에스크로 즉시 거래]를 진행하면 실시간 정산 파이프라인이 생성됩니다.</p>
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {inquiries.map((inq) => {
-                  const isReport = String(inq.listing_title || '').startsWith('[허위매물')
-                  return (
-                    <div key={inq.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                            isReport
-                              ? 'bg-rose-100 text-rose-800'
-                              : inq.status === 'confirmed'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}>
-                            {isReport ? '허위매물 신고 접수' : inq.status === 'confirmed' ? '예약확정 · 상담완료' : '신규 접수 (확인필요)'}
-                          </span>
-                          <span className="text-sm font-extrabold text-slate-900">{inq.listing_title}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
-                          <span className="flex items-center gap-1 font-semibold text-teal-800"><Phone size={13} /> 연락처: {inq.tenant_contact}</span>
-                          <span className="flex items-center gap-1"><Calendar size={13} /> 희망일: {inq.preferred_date || '빠른 시일 내'}</span>
-                        </div>
-                        {inq.message && <p className="text-xs text-slate-500 bg-slate-100 px-3 py-1.5 rounded-lg">"{inq.message}"</p>}
+                {deals.map((deal) => (
+                  <div key={deal.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-black bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">
+                          {deal.status === 'settled' ? '정산 완료' : deal.status === 'refund_requested' ? '환불 처리' : '에스크로 예치 · 서명 완료'}
+                        </span>
+                        <span className="text-xs font-mono text-slate-400">{deal.id}</span>
                       </div>
-
-                      <button
-                        onClick={() => handleToggleInquiryStatus(inq)}
-                        className={`px-3.5 py-2 rounded-lg text-xs font-bold shrink-0 flex items-center gap-1.5 transition ${inq.status === 'confirmed' ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-teal-700 text-white hover:bg-teal-800'}`}
-                      >
-                        <CheckCircle2 size={14} />
-                        {inq.status === 'confirmed' ? '대기 상태로 되돌리기' : '처리 완료 표시'}
-                      </button>
+                      <p className="text-sm font-black text-slate-900">{deal.listingTitle}</p>
+                      <p className="text-xs text-slate-600 flex flex-wrap items-center gap-3">
+                        <span className="flex items-center gap-1 font-bold text-teal-800"><FileText size={12} /> 임차인: {deal.buyerName} ({deal.buyerContact})</span>
+                        <span>입주일: {deal.moveInDate}</span>
+                        <span className="font-black text-slate-900">예치금 ₩{Number(deal.escrowAmountKrw || 0).toLocaleString()}</span>
+                      </p>
                     </div>
-                  )
-                })}
+                    {deal.status !== 'settled' && deal.status !== 'refund_requested' && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateDealStatus?.(deal.id, 'settled')}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl shrink-0"
+                      >
+                        ✓ 입주 확인 & 정산 완료 처리
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
         )}
 
+        {/* Tab 2: Manage Listings + 1-Click Paid Top Boost */}
         {activeTab === 'listings' && (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="p-4 border-b bg-slate-50 flex items-center justify-between">
-              <h2 className="text-sm font-extrabold text-slate-800">클라우드 등록 매물 관리 ({cloudListings.length}건)</h2>
-              <button onClick={() => setActiveTab('post')} className="text-xs font-bold bg-teal-700 text-white px-3 py-1.5 rounded-lg hover:bg-teal-800">
+              <h2 className="text-sm font-black text-slate-800">보유 매물 관리 & 1클릭 상위노출 부스트</h2>
+              <button onClick={() => setActiveTab('post')} className="text-xs font-extrabold bg-teal-700 text-white px-3 py-1.5 rounded-xl hover:bg-teal-800">
                 + 새 매물 올리기
               </button>
             </div>
-
-            {cloudListings.length === 0 ? (
-              <div className="p-10 text-center space-y-2">
-                <p className="text-sm font-bold text-slate-600">등록된 클라우드 매물이 없습니다.</p>
-                <button onClick={() => setActiveTab('post')} className="text-xs font-bold text-teal-700 underline">첫 매물 등록하러 가기</button>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {cloudListings.map((item) => {
-                  const isContracted = item.status === 'contracted'
-                  return (
-                    <div key={item.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50">
-                      <div className="flex items-center gap-3.5">
-                        <img
-                          src={item.image_url || PRESET_IMAGES[0]}
-                          alt={item.title}
-                          className="w-20 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
-                        />
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full ${isContracted ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-800'}`}>
-                              {isContracted ? '거래완료' : '모집중'}
+            <div className="divide-y divide-slate-100">
+              {manageableListings.map((item) => {
+                const isContracted = item.status === 'contracted'
+                const tier = getListingBoostTier(item, commerceState)
+                const isUserOwn = Boolean(item.isUserCreated)
+                return (
+                  <div key={item.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50">
+                    <div className="flex items-center gap-3.5">
+                      <img
+                        src={item.image_url || PRESET_IMAGES[0]}
+                        alt={item.title}
+                        className="w-20 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
+                      />
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {tier === 'super_top' && (
+                            <span className="text-[10px] font-black bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">
+                              👑 SUPER TOP 1순위
                             </span>
-                            <span className="text-xs font-bold text-teal-700">{item.city} · {item.roomCount} · {item.floor}</span>
-                          </div>
-                          <h3 className={`text-sm font-extrabold ${isContracted ? 'line-through text-slate-400' : 'text-slate-900'}`}>{item.title}</h3>
-                          <p className="text-xs text-slate-600 font-semibold">
-                            보증금 {item.deposit} / 월세 {item.monthly_rent}만원 · {item.neighborhood}
-                          </p>
+                          )}
+                          {tier === 'featured' && (
+                            <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                              ⚡ 추천 상위노출
+                            </span>
+                          )}
+                          <span className="text-xs font-bold text-teal-700">{item.city} · {item.roomCount}</span>
                         </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          onClick={() => handleStartEdit(item)}
-                          className="px-3 py-2 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 flex items-center gap-1 transition"
-                        >
-                          <Pencil size={13} /> 수정
-                        </button>
-                        <button
-                          onClick={() => handleToggleListingStatus(item)}
-                          className={`px-3 py-2 rounded-lg text-xs font-bold border transition ${isContracted ? 'bg-white text-teal-800 border-teal-300 hover:bg-teal-50' : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'}`}
-                        >
-                          {isContracted ? '모집중으로 재개' : '거래완료 처리'}
-                        </button>
-                        <button
-                          onClick={() => handleDeleteListing(item)}
-                          className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 transition"
-                          title="매물 삭제"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        <h3 className={`text-sm font-black ${isContracted ? 'line-through text-slate-400' : 'text-slate-900'}`}>{item.title}</h3>
+                        <p className="text-xs text-slate-600 font-semibold">
+                          보증금 {item.deposit} / 월세 {item.monthly_rent}만원 · {item.neighborhood}
+                        </p>
                       </div>
                     </div>
-                  )
-                })}
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onStartCheckout?.({
+                            type: 'listing_boost',
+                            title: '👑 SUPER TOP 최상단 1순위 고정 (14일)',
+                            subtitle: `대상 매물: ${item.title}`,
+                            amountKrw: 49000,
+                            meta: { listingId: item.id, tier: 'super_top', days: 14 }
+                          })
+                        }
+                        className="px-3 py-2 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-500 text-slate-950 flex items-center gap-1 shadow-sm transition"
+                      >
+                        <Rocket size={13} /> {tier === 'super_top' ? '부스트 연장' : 'SUPER TOP 등록'}
+                      </button>
+
+                      {isUserOwn && (
+                        <>
+                          <button onClick={() => handleStartEdit(item)} className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 flex items-center gap-1">
+                            <Pencil size={13} /> 수정
+                          </button>
+                          <button onClick={() => handleToggleListingStatus(item)} className="px-3 py-2 rounded-xl text-xs font-bold border border-teal-300 bg-teal-50 text-teal-800">
+                            {isContracted ? '모집 재개' : '거래완료'}
+                          </button>
+                          <button onClick={() => handleDeleteListing(item)} className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200">
+                            <Trash2 size={15} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: Inquiries */}
+        {activeTab === 'inquiries' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-4 border-b bg-slate-50 flex items-center justify-between">
+              <h2 className="text-sm font-black text-slate-800">방문 예약 & 매물 신고 접수함</h2>
+            </div>
+            {loadingInquiries ? (
+              <div className="p-10 text-center text-sm text-slate-400">내역을 불러오는 중...</div>
+            ) : inquiries.length === 0 ? (
+              <div className="p-10 text-center text-sm font-bold text-slate-500">접수된 방문 예약이 없습니다.</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {inquiries.map((inq) => (
+                  <div key={inq.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${inq.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                        {inq.status === 'confirmed' ? '처리 완료' : '신규 접수'}
+                      </span>
+                      <p className="text-sm font-black text-slate-900">{inq.listing_title}</p>
+                      <div className="flex flex-wrap gap-3 text-xs text-slate-600">
+                        <span className="flex items-center gap-1 font-semibold text-teal-800"><Phone size={12} /> {inq.tenant_contact}</span>
+                        <span className="flex items-center gap-1"><Calendar size={12} /> {inq.preferred_date}</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleToggleInquiryStatus(inq)}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-700 text-white hover:bg-teal-800 flex items-center gap-1.5 shrink-0"
+                    >
+                      <CheckCircle2 size={14} /> {inq.status === 'confirmed' ? '대기로 변경' : '확정 처리'}
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         )}
 
+        {/* Tab 4: Post New Listing (Zero-Key OSM Nominatim + Optional Paid Boost) */}
         {activeTab === 'post' && (
           <form onSubmit={handlePostSubmit} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs max-w-3xl">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h2 className="text-base font-extrabold text-slate-900">
-                {editingId ? '등록 매물 정보 수정' : '신규 외국인 친화 매물 등록'}
-              </h2>
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={handleCancelEdit}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700"
-                >
-                  수정 취소
-                </button>
-              )}
-            </div>
+            <h2 className="text-base font-black text-slate-900 border-b pb-3">
+              {editingId ? '등록 매물 수정' : '신규 매물 등록 (Zero-Key 무료 주소·좌표 자동 변환)'}
+            </h2>
 
             <div>
               <label className="font-bold text-slate-700 block mb-1">매물 제목 *</label>
-              <input required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="예: [단독] 홍대입구 도보 4분 풀옵션 원룸" className="w-full p-2.5 border rounded-lg outline-none focus:ring-2 focus:ring-teal-600" />
+              <input required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="예: [에스크로 즉시거래] 홍대입구 도보 4분 신축 풀옵션 원룸" className="w-full p-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-teal-600" />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="font-bold text-slate-700 block mb-1">도시/지역</label>
-                <select value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} className="w-full p-2.5 border rounded-lg">
+                <select value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} className="w-full p-2.5 border rounded-xl">
                   {Object.keys(CITY_COORDS).map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               <div className="sm:col-span-2">
-                <label className="font-bold text-slate-700 block mb-1">도로명 / 동 상세위치</label>
+                <label className="font-bold text-slate-700 block mb-1">도로명 / 동 상세위치 (무료 OSM 지오코딩)</label>
                 <div className="flex gap-1.5">
-                  <input value={f.neighborhood} onChange={(e) => setF({ ...f, neighborhood: e.target.value })} placeholder="예: 마포구 연남로 75" className="flex-1 p-2.5 border rounded-lg" />
-                  <button type="button" onClick={handleAddressLookup} disabled={addrLoading} className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-bold flex items-center gap-1 whitespace-nowrap">
-                    <Search size={13} /> {addrLoading ? '조회중...' : '영문주소 변환'}
+                  <input value={f.neighborhood} onChange={(e) => setF({ ...f, neighborhood: e.target.value })} placeholder="예: 마포구 연남동" className="flex-1 p-2.5 border rounded-xl" />
+                  <button type="button" onClick={handleAddressLookup} disabled={addrLoading} className="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold flex items-center gap-1 whitespace-nowrap">
+                    <Search size={13} /> {addrLoading ? '조회중...' : '무료 좌표·영문변환'}
                   </button>
                 </div>
-                {engAddr && <p className="text-[11px] text-teal-700 font-semibold mt-1">EN: {engAddr}</p>}
+                {engAddr && (
+                  <p className="text-[11px] text-teal-700 font-semibold mt-1 truncate">
+                    ✓ {engAddr} {resolvedGeo ? `(${resolvedGeo.lat.toFixed(4)}, ${resolvedGeo.lng.toFixed(4)})` : ''}
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="font-bold text-slate-700 block mb-1">지하철역</label>
-                <input value={f.subway} onChange={(e) => setF({ ...f, subway: e.target.value })} className="w-full p-2.5 border rounded-lg" />
+                <input value={f.subway} onChange={(e) => setF({ ...f, subway: e.target.value })} className="w-full p-2.5 border rounded-xl" />
               </div>
               <div>
                 <label className="font-bold text-slate-700 block mb-1">거래유형</label>
-                <select value={f.transType} onChange={(e) => setF({ ...f, transType: e.target.value })} className="w-full p-2.5 border rounded-lg">
+                <select value={f.transType} onChange={(e) => setF({ ...f, transType: e.target.value })} className="w-full p-2.5 border rounded-xl">
                   {['월세', '전세', '단기임대'].map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
               <div>
                 <label className="font-bold text-slate-700 block mb-1">방 구조</label>
-                <select value={f.roomType} onChange={(e) => setF({ ...f, roomType: e.target.value })} className="w-full p-2.5 border rounded-lg">
+                <select value={f.roomType} onChange={(e) => setF({ ...f, roomType: e.target.value })} className="w-full p-2.5 border rounded-xl">
                   {['원룸', '투룸', '오피스텔', '아파트'].map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               </div>
@@ -709,93 +766,72 @@ export default function RealtorPortal({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="font-bold text-slate-700 block mb-1">보증금(만원)</label>
-                <input type="number" value={f.deposit} onChange={(e) => setF({ ...f, deposit: e.target.value })} className="w-full p-2.5 border rounded-lg" />
+                <input type="number" value={f.deposit} onChange={(e) => setF({ ...f, deposit: e.target.value })} className="w-full p-2.5 border rounded-xl" />
               </div>
               <div>
                 <label className="font-bold text-slate-700 block mb-1">월세 / 관리비</label>
                 <div className="flex gap-1.5">
-                  <input type="number" value={f.rent} onChange={(e) => setF({ ...f, rent: e.target.value })} className="w-1/2 p-2.5 border rounded-lg" title="월세" />
-                  <input type="number" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value })} className="w-1/2 p-2.5 border rounded-lg" title="관리비" />
+                  <input type="number" value={f.rent} onChange={(e) => setF({ ...f, rent: e.target.value })} className="w-1/2 p-2.5 border rounded-xl" />
+                  <input type="number" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value })} className="w-1/2 p-2.5 border rounded-xl" />
                 </div>
               </div>
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
-                  전용 {f.areaM2}m² (<span className="text-teal-700">{(Number(f.areaM2 || 0) / 3.3058).toFixed(1)}평</span>)
-                </label>
-                <input type="number" step="0.1" value={f.areaM2} onChange={(e) => setF({ ...f, areaM2: e.target.value })} className="w-full p-2.5 border rounded-lg" />
+                <label className="font-bold text-slate-700 block mb-1">전용 {f.areaM2}m² ({(Number(f.areaM2 || 0) / 3.3058).toFixed(1)}평)</label>
+                <input type="number" step="0.1" value={f.areaM2} onChange={(e) => setF({ ...f, areaM2: e.target.value })} className="w-full p-2.5 border rounded-xl" />
               </div>
             </div>
 
-            {/* 직방·다방 스타일 건물 상세 스펙 입력 */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">해당층 / 총층</label>
-                <input value={f.floor} onChange={(e) => setF({ ...f, floor: e.target.value })} placeholder="3층 / 5층" className="w-full p-2 border rounded-lg bg-white" />
+            {/* Optional Paid Top Boost Selection on Registration */}
+            {!editingId && (
+              <div className="bg-amber-50/70 border border-amber-300 rounded-2xl p-3.5 space-y-2">
+                <p className="font-black text-amber-950 flex items-center gap-1.5">
+                  <Rocket size={14} className="text-amber-600" /> 상위 매물 노출 부스트 선택 (선택사항)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { id: 'none', title: '일반 등록 (무료)', sub: '기본 지도·목록 노출' },
+                    { id: 'featured', title: '⚡ 추천 상위노출 (₩19,000)', sub: '7일 상단 고정 · 2.6x 조회' },
+                    { id: 'super_top', title: '👑 SUPER TOP (₩49,000)', sub: '14일 1순위 · 골드 크라운 핀' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setF({ ...f, boostOption: opt.id })}
+                      className={`text-left p-2.5 rounded-xl border transition ${
+                        f.boostOption === opt.id
+                          ? 'bg-slate-900 text-amber-300 border-slate-900 shadow'
+                          : 'bg-white text-slate-700 border-amber-200 hover:border-amber-400'
+                      }`}
+                    >
+                      <p className="font-black text-[11px]">{opt.title}</p>
+                      <p className={`text-[10px] mt-0.5 ${f.boostOption === opt.id ? 'text-slate-300' : 'text-slate-500'}`}>{opt.sub}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">방향</label>
-                <select value={f.direction} onChange={(e) => setF({ ...f, direction: e.target.value })} className="w-full p-2 border rounded-lg bg-white">
-                  {['남향', '남동향', '동향', '서향', '북향'].map((d) => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">입주가능일</label>
-                <input value={f.moveInDate} onChange={(e) => setF({ ...f, moveInDate: e.target.value })} placeholder="즉시입주 가능" className="w-full p-2 border rounded-lg bg-white" />
-              </div>
-              <div className="flex flex-col justify-center gap-1.5 pt-3">
-                <label className="flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
-                  <input type="checkbox" checked={f.elevator} onChange={(e) => setF({ ...f, elevator: e.target.checked })} className="accent-teal-700" />
-                  엘리베이터 있음
-                </label>
-                <label className="flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
-                  <input type="checkbox" checked={f.parking} onChange={(e) => setF({ ...f, parking: e.target.checked })} className="accent-teal-700" />
-                  주차 가능
-                </label>
-              </div>
-            </div>
+            )}
 
-            <div>
-              <label className="font-bold text-slate-700 block mb-1">포함 옵션 선택</label>
-              <div className="flex flex-wrap gap-1.5">
-                {ROOM_OPTIONS.map((opt) => (
-                  <button
-                    type="button"
-                    key={opt}
-                    onClick={() => setF({ ...f, options: f.options.includes(opt) ? f.options.filter((x) => x !== opt) : [...f.options, opt] })}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1 ${f.options.includes(opt) ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'}`}
-                  >
-                    {f.options.includes(opt) && <Check size={12} />}{opt}
-                  </button>
-                ))}
-              </div>
-            </div>
-
+            {/* Photo Upload */}
             <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
               <div className="flex items-center justify-between">
-                <label className="font-bold text-slate-700">방 사진 업로드 ({photos.length}/8장)</label>
-                <div className="flex gap-2">
-                  {photos.length > 0 && (
-                    <button type="button" onClick={() => setPhotos([])} className="text-[11px] text-rose-600 font-bold">전체 비우기</button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPhotos(PRESET_IMAGES.map((url, idx) => ({ id: `s-${idx}`, url, file: null, isSample: true })))}
-                    className="text-[11px] bg-white px-2.5 py-1 rounded border font-bold text-slate-700"
-                  >
-                    샘플 사진 채우기
-                  </button>
-                </div>
+                <label className="font-bold text-slate-700">방 사진 ({photos.length}/8장)</label>
+                <button
+                  type="button"
+                  onClick={() => setPhotos(PRESET_IMAGES.map((url, idx) => ({ id: `s-${idx}`, url, file: null, isSample: true })))}
+                  className="text-[11px] bg-white px-2.5 py-1 rounded-lg border font-bold text-slate-700"
+                >
+                  샘플 사진 채우기
+                </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <label className="h-20 rounded-lg border-2 border-dashed border-teal-500/60 bg-white hover:bg-teal-50 flex flex-col items-center justify-center cursor-pointer text-teal-800">
+                <label className="h-20 rounded-xl border-2 border-dashed border-teal-500/60 bg-white hover:bg-teal-50 flex flex-col items-center justify-center cursor-pointer text-teal-800">
                   <ImagePlus size={18} />
                   <span className="text-[11px] font-bold mt-1">사진 추가</span>
                   <input type="file" accept="image/*" multiple onChange={handleFiles} className="hidden" />
                 </label>
                 {photos.map((p, idx) => (
-                  <div key={p.id} className={`relative h-20 rounded-lg overflow-hidden border-2 ${idx === 0 ? 'border-teal-600' : 'border-slate-200'}`}>
+                  <div key={p.id} className={`relative h-20 rounded-xl overflow-hidden border-2 ${idx === 0 ? 'border-teal-600' : 'border-slate-200'}`}>
                     <img src={p.url} alt="" className="w-full h-full object-cover" />
-                    {idx === 0 && <span className="absolute top-1 left-1 bg-teal-700 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">대표</span>}
                     <button type="button" onClick={() => setPhotos((prev) => prev.filter((x) => x.id !== p.id))} className="absolute top-1 right-1 bg-black/70 text-white p-1 rounded-full">
                       <Trash2 size={11} />
                     </button>
@@ -804,50 +840,20 @@ export default function RealtorPortal({
               </div>
             </div>
 
-            <div>
-              <label className="font-bold text-slate-700 block mb-1">외국인 친화 태그</label>
-              <div className="flex flex-wrap gap-1.5">
-                {TAG_OPTIONS.map((tag) => (
-                  <button
-                    type="button"
-                    key={tag}
-                    onClick={() => setF({ ...f, tags: f.tags.includes(tag) ? f.tags.filter((x) => x !== tag) : [...f.tags, tag] })}
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border flex items-center gap-1 ${f.tags.includes(tag) ? 'bg-teal-700 text-white border-teal-700' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
-                  >
-                    {f.tags.includes(tag) && <Check size={12} />}{tag}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="font-bold text-slate-700">매물 설명 (한국어 & 영문 자동 번역)</label>
-                <button type="button" onClick={handleTranslate} className="text-teal-700 font-bold flex items-center gap-1 text-[11px] bg-teal-50 px-2.5 py-1 rounded border border-teal-200">
-                  <Sparkles size={12} /> AI 6개국어 자동 번역 (EN/VN/TH/CN/UZ)
+                <label className="font-bold text-slate-700">매물 설명</label>
+                <button type="button" onClick={handleTranslate} className="text-teal-700 font-bold flex items-center gap-1 text-[11px] bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
+                  <Sparkles size={12} /> 6개국어 자동 번역
                 </button>
               </div>
-              <textarea rows={2} value={f.descKr} onChange={(e) => setF({ ...f, descKr: e.target.value })} className="w-full p-2.5 border rounded-lg" />
-              <textarea rows={2} value={f.descEn} onChange={(e) => setF({ ...f, descEn: e.target.value })} placeholder="영문 번역 결과 (저장 시 VN/TH/CN/UZ 자동 포함)" className="w-full p-2.5 border rounded-lg bg-slate-50" />
+              <textarea rows={2} value={f.descKr} onChange={(e) => setF({ ...f, descKr: e.target.value })} className="w-full p-2.5 border rounded-xl" />
             </div>
 
-            <div className="flex gap-2">
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={handleCancelEdit}
-                  className="px-5 py-3 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-sm"
-                >
-                  취소
-                </button>
-              )}
-              <button type="submit" disabled={submitting} className="flex-1 py-3 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-extrabold rounded-xl shadow text-sm flex items-center justify-center gap-2">
-                {submitting && <Loader2 size={16} className="animate-spin" />}
-                {submitting
-                  ? (editingId ? '수정 사항 저장 중...' : '클라우드에 매물 등록 중...')
-                  : (editingId ? '매물 수정 저장 완료' : '클라우드 매물 등록 완료')}
-              </button>
-            </div>
+            <button type="submit" disabled={submitting} className="w-full py-3 bg-gradient-to-r from-teal-700 to-emerald-600 hover:from-teal-800 hover:to-emerald-700 text-white font-black rounded-xl shadow text-sm flex items-center justify-center gap-2">
+              {submitting && <Loader2 size={16} className="animate-spin" />}
+              {f.boostOption !== 'none' && !editingId ? '매물 등록 후 상위 부스트 결제 진행' : '매물 등록 완료'}
+            </button>
           </form>
         )}
       </div>

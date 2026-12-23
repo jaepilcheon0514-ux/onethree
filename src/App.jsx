@@ -1,8 +1,21 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Home, Map, List, ShieldCheck, Cloud, LayoutDashboard, ArrowLeft, BookOpen, Scale, X, Plane } from 'lucide-react'
+import {
+  Map, List, ShieldCheck, LayoutDashboard, ArrowLeft, BookOpen, Scale, X, Plane,
+  Crown, Wallet, Sparkles, CheckCircle2
+} from 'lucide-react'
 import { KOREA_LISTINGS } from './data/koreaListings'
 import { fetchCloudListings, parseListingImages } from './lib/supabase'
 import { SUPPORTED_LANGS, LANG_STORAGE_KEY, detectInitialLang, getT } from './lib/i18n'
+import { fetchLiveExchangeRates } from './lib/freeApis'
+import {
+  loadCommerceState,
+  saveCommerceState,
+  hasVipListingAccess,
+  getListingBoostTier,
+  getBoostRankScore,
+  syncCommerceRecordToServer
+} from './lib/commerceStore'
+import { OneThreeLogo } from './components/DrawnVisuals'
 import KoreaMap from './components/KoreaMap'
 import FilterBar, { HUB_FILTERS } from './components/FilterBar'
 import RealtorPortal from './components/RealtorPortal'
@@ -11,6 +24,9 @@ import ListingCard from './components/ListingCard'
 import CompareModal from './components/CompareModal'
 import ExpatGuideModal from './components/ExpatGuideModal'
 import TravelPlannerModal from './components/TravelPlannerModal'
+import MembershipHubModal from './components/MembershipHubModal'
+import PaymentCheckoutModal from './components/PaymentCheckoutModal'
+import MyDealsModal from './components/MyDealsModal'
 import AboutPage from './pages/about/page'
 
 const AGENT_KEY = 'onethree_realtor_session'
@@ -55,9 +71,12 @@ function readStorage(key, fallback) {
 export default function App() {
   const [page, setPage] = useState('tenant')
   const [lang, setLang] = useState(() => detectInitialLang())
+  const [currency, setCurrency] = useState('KRW')
+  const [fxData, setFxData] = useState({ rates: null, isLive: false })
   const [agent, setAgent] = useState(() => readStorage(AGENT_KEY, null))
   const [cloudListings, setCloudListings] = useState([])
-  const [cloudConnected, setCloudConnected] = useState(false)
+  const [commerceState, setCommerceState] = useState(() => loadCommerceState())
+
   const [wishlist, setWishlist] = useState(() => {
     const saved = readStorage(WISH_KEY, [])
     return Array.isArray(saved) ? saved : []
@@ -68,12 +87,18 @@ export default function App() {
     return Array.isArray(saved) ? saved : []
   })
   const [recentOnly, setRecentOnly] = useState(false)
+  const [vipOnly, setVipOnly] = useState(false)
   const [compareIds, setCompareIds] = useState([])
   const [compareOpen, setCompareOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
   const [travelOpen, setTravelOpen] = useState(false)
+  const [membershipModal, setMembershipModal] = useState({ open: false, tab: 'buyer' })
+  const [dealsOpen, setDealsOpen] = useState(false)
+  const [checkoutOrder, setCheckoutOrder] = useState(null)
+  const [toast, setToast] = useState('')
+
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
-  const [sortBy, setSortBy] = useState('newest')
+  const [sortBy, setSortBy] = useState('recommended')
   const [selectedRegion, setSelectedRegion] = useState('all')
   const [districtKeywords, setDistrictKeywords] = useState([])
   const [selectedListing, setSelectedListing] = useState(null)
@@ -81,31 +106,29 @@ export default function App() {
   const [mobileView, setMobileView] = useState('list')
 
   const t = getT(lang)
+  const vipAccess = hasVipListingAccess(commerceState)
 
-  // Keep <html lang> and page title synchronized with active/detected country language
+  const showToast = (msg) => {
+    setToast(msg)
+    setTimeout(() => setToast(''), 4200)
+  }
+
   useEffect(() => {
-    document.title = t.pageTitle || 'OneThree'
+    document.title = 'OneThree · World #1 Global Real Estate & Escrow Platform'
     const htmlLangMap = { KR: 'ko', EN: 'en', VN: 'vi', TH: 'th', CN: 'zh-CN', UZ: 'uz' }
     document.documentElement.lang = htmlLangMap[lang] || 'ko'
-  }, [lang, t.pageTitle])
+  }, [lang])
 
-  const handleSelectLang = (nextLang) => {
-    setLang(nextLang)
-    try {
-      localStorage.setItem(LANG_STORAGE_KEY, nextLang)
-    } catch {
-      // ignore storage errors
-    }
-  }
+  useEffect(() => {
+    fetchLiveExchangeRates().then((data) => setFxData(data))
+  }, [])
 
   const loadCloudData = async () => {
     try {
       const rows = await fetchCloudListings()
       setCloudListings(Array.isArray(rows) ? rows : [])
-      setCloudConnected(true)
-    } catch (err) {
-      console.error('Supabase fetch error:', err?.message)
-      setCloudConnected(false)
+    } catch {
+      // Standalone zero-key mode works seamlessly with localStorage + BASE_LISTINGS
     }
   }
 
@@ -113,13 +136,69 @@ export default function App() {
     loadCloudData()
   }, [])
 
+  const updateCommerce = (updater) => {
+    setCommerceState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater
+      saveCommerceState(next)
+      return next
+    })
+  }
+
+  const handleCheckoutComplete = ({ order, paymentRecord, dealRecord }) => {
+    updateCommerce((prev) => {
+      const next = {
+        ...prev,
+        payments: [paymentRecord, ...(prev.payments || [])]
+      }
+      if (order.type === 'buyer_plan' && order.meta?.planId) {
+        next.buyerPlan = order.meta.planId
+      } else if (order.type === 'seller_plan' && order.meta?.planId) {
+        next.sellerPlan = order.meta.planId
+      } else if (order.type === 'buyer_pass' && order.meta?.passId) {
+        const set = new Set([...(prev.buyerPasses || []), order.meta.passId])
+        next.buyerPasses = Array.from(set)
+      } else if (order.type === 'listing_boost' && order.meta?.listingId) {
+        const exp = new Date(Date.now() + (order.meta.days || 14) * 86400000).toISOString().slice(0, 10)
+        next.boostedListings = {
+          ...(prev.boostedListings || {}),
+          [String(order.meta.listingId)]: {
+            tier: order.meta.tier || 'super_top',
+            expiresAt: exp,
+            boostedAt: new Date().toISOString().slice(0, 10)
+          }
+        }
+      } else if (order.type === 'escrow_deal' && dealRecord) {
+        next.deals = [dealRecord, ...(prev.deals || [])]
+      }
+      return next
+    })
+
+    syncCommerceRecordToServer('event', { order, paymentRecord, dealRecord })
+    showToast(`✓ ${order.title} 결제가 완료되어 즉시 적용되었습니다!`)
+  }
+
+  const handleUpdateDealStatus = (dealId, status) => {
+    updateCommerce((prev) => ({
+      ...prev,
+      deals: (prev.deals || []).map((d) => (d.id === dealId ? { ...d, status } : d))
+    }))
+    syncCommerceRecordToServer('deal-status', { dealId, status })
+    showToast(status === 'settled' ? '✓ 입주 확인 및 임대인 정산이 완료되었습니다.' : '✓ 에스크로 안심 환불 요청이 접수되었습니다.')
+  }
+
   const allListings = useMemo(() => [...cloudListings, ...BASE_LISTINGS], [cloudListings])
+
+  const activeEscrowListingIds = useMemo(
+    () => new Set((commerceState.deals || []).filter((d) => d.status !== 'refund_requested').map((d) => String(d.listingId))),
+    [commerceState.deals]
+  )
 
   const filteredListings = useMemo(() => {
     const filtered = allListings.filter((item) => {
       if (!item) return false
       if (wishlistOnly && !wishlist.includes(item.id)) return false
       if (recentOnly && !recentIds.includes(item.id)) return false
+      if (vipOnly && !item.isVipExclusive) return false
 
       if (selectedRegion !== 'all') {
         const cities = REGION_CITIES[selectedRegion] || []
@@ -137,8 +216,7 @@ export default function App() {
         const hubConfig = HUB_FILTERS.find((h) => h.id === filters.hub)
         if (hubConfig) {
           const hubBlob = `${item.title || ''} ${item.city || ''} ${item.district || ''} ${item.neighborhood || ''} ${item.subway || ''}`.toLowerCase()
-          const matchedHub = hubConfig.keywords.some((kw) => hubBlob.includes(kw.toLowerCase()))
-          if (!matchedHub) return false
+          if (!hubConfig.keywords.some((kw) => hubBlob.includes(kw.toLowerCase()))) return false
         }
       }
 
@@ -168,9 +246,7 @@ export default function App() {
         const tagText = `${(item.tags || []).join(' ')} ${item.expat_tags || ''} ${item.transaction_type || ''}`.toLowerCase()
         const hasAll = filters.expatTags.every((chip) => {
           if (chip === 'Short-Term') return tagText.includes('short') || tagText.includes('단기')
-          if (chip === 'No Guarantor') {
-            return tagText.includes('무보증') || tagText.includes('no guarantor') || Number(item.deposit || 0) <= 200
-          }
+          if (chip === 'No Guarantor') return tagText.includes('무보증') || tagText.includes('no guarantor') || Number(item.deposit || 0) <= 200
           return tagText.includes(chip.toLowerCase())
         })
         if (!hasAll) return false
@@ -180,7 +256,17 @@ export default function App() {
     })
 
     const sorted = [...filtered]
-    if (sortBy === 'totalCostAsc') {
+    if (sortBy === 'recommended') {
+      sorted.sort((a, b) => {
+        const rankDiff =
+          getBoostRankScore(getListingBoostTier(b, commerceState)) -
+          getBoostRankScore(getListingBoostTier(a, commerceState))
+        if (rankDiff !== 0) return rankDiff
+        return Number(b.safetyScore || 90) - Number(a.safetyScore || 90)
+      })
+    } else if (sortBy === 'safetyDesc') {
+      sorted.sort((a, b) => Number(b.safetyScore || 90) - Number(a.safetyScore || 90))
+    } else if (sortBy === 'totalCostAsc') {
       sorted.sort(
         (a, b) =>
           Number(a.monthly_rent || 0) + Number(a.maintenance_fee || 0) -
@@ -194,7 +280,7 @@ export default function App() {
       sorted.sort((a, b) => Number(b.area_m2 || 0) - Number(a.area_m2 || 0))
     }
     return sorted
-  }, [allListings, wishlistOnly, wishlist, recentOnly, recentIds, selectedRegion, districtKeywords, filters, sortBy])
+  }, [allListings, wishlistOnly, wishlist, recentOnly, recentIds, vipOnly, selectedRegion, districtKeywords, filters, sortBy, commerceState])
 
   const compareItems = useMemo(
     () => allListings.filter((item) => compareIds.includes(item.id)),
@@ -215,7 +301,7 @@ export default function App() {
     setCompareIds((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id)
       if (prev.length >= 3) {
-        alert('방 비교하기는 최대 3개까지 선택할 수 있습니다.')
+        showToast('방 비교하기는 최대 3개까지 선택할 수 있습니다.')
         return prev
       }
       return [...prev, id]
@@ -242,7 +328,8 @@ export default function App() {
     setDistrictKeywords([])
     setWishlistOnly(false)
     setRecentOnly(false)
-    setSortBy('newest')
+    setVipOnly(false)
+    setSortBy('recommended')
   }
 
   const toggleWishlist = (id) => {
@@ -251,51 +338,54 @@ export default function App() {
     localStorage.setItem(WISH_KEY, JSON.stringify(next))
   }
 
-  const handleLoginSuccess = (agentData) => {
-    setAgent(agentData)
-    localStorage.setItem(AGENT_KEY, JSON.stringify(agentData))
-  }
-
-  const handleLogout = () => {
-    setAgent(null)
-    localStorage.removeItem(AGENT_KEY)
+  const handleSelectLang = (nextLang) => {
+    setLang(nextLang)
+    try { localStorage.setItem(LANG_STORAGE_KEY, nextLang) } catch { /* ignore */ }
   }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden">
-      {/* Clean White Proptech Header */}
-      <header className="bg-white border-b border-slate-200 text-slate-900 px-3 sm:px-5 h-auto min-h-[56px] lg:h-14 flex items-center z-40 shrink-0 py-2 lg:py-0">
+      {/* Global Toast */}
+      {toast && (
+        <div className="fixed top-16 right-4 z-[80] bg-slate-950 text-white border border-teal-500/60 px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-extrabold flex items-center gap-2">
+          <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* World-Class Architectural Header */}
+      <header className="bg-slate-950 text-white border-b border-slate-800 px-3 sm:px-5 h-auto min-h-[58px] lg:h-[60px] flex items-center z-40 shrink-0 py-2 lg:py-0">
         <div className="w-full flex flex-wrap items-center justify-between gap-2">
           <div
-            className="flex items-center gap-2 cursor-pointer"
+            className="flex items-center gap-2.5 cursor-pointer"
             onClick={() => { setPage('tenant'); handleReset() }}
           >
-            <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center shadow-sm">
-              <Home size={18} />
+            <OneThreeLogo size={34} />
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-base sm:text-lg font-black tracking-tight text-white">OneThree</span>
+                <span className="text-[9px] font-black uppercase tracking-widest bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 px-1.5 py-0.5 rounded">
+                  GLOBAL #1
+                </span>
+              </div>
+              <p className="hidden sm:block text-[10px] text-slate-400 font-medium -mt-0.5">
+                Zero-Key Live Proptech · Escrow Brokerage
+              </p>
             </div>
-            <span className="text-lg font-black tracking-tight text-slate-900">OneThree</span>
-            <span
-              className={`hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-semibold ${
-                cloudConnected
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              <Cloud size={11} /> {cloudConnected ? t.cloudLive : t.offlineFallback}
-            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {page !== 'realtor' && (
               <>
-                <div className="flex items-center bg-slate-100 p-0.5 rounded-lg text-[11px] font-bold border border-slate-200">
+                {/* Language Switcher */}
+                <div className="flex items-center bg-slate-900 p-0.5 rounded-xl text-[11px] font-bold border border-slate-800">
                   {SUPPORTED_LANGS.map((l) => (
                     <button
                       key={l}
                       type="button"
                       onClick={() => handleSelectLang(l)}
-                      className={`px-1.5 sm:px-2 py-1 rounded-md transition ${
-                        lang === l ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-500 hover:text-slate-900'
+                      className={`px-1.5 sm:px-2 py-1 rounded-lg transition ${
+                        lang === l ? 'bg-teal-600 text-white shadow' : 'text-slate-400 hover:text-white'
                       }`}
                     >
                       {l}
@@ -303,36 +393,53 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Unobtrusive Travel Planner Button */}
+                {/* VIP Membership & Boost Hub Button */}
+                <button
+                  type="button"
+                  onClick={() => setMembershipModal({ open: true, tab: 'buyer' })}
+                  className="flex items-center gap-1.5 font-black text-xs px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 shadow transition"
+                >
+                  <Crown size={13} />
+                  <span>
+                    {commerceState.buyerPlan === 'black'
+                      ? 'BLACK VIP'
+                      : commerceState.buyerPlan === 'prime'
+                      ? 'PRIME 이용중'
+                      : 'VIP · 상위부스트'}
+                  </span>
+                </button>
+
+                {/* My Escrow Deals & Wallet */}
+                <button
+                  type="button"
+                  onClick={() => setDealsOpen(true)}
+                  className="flex items-center gap-1.5 font-bold text-xs px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-teal-200 border border-slate-700 transition"
+                >
+                  <Wallet size={13} />
+                  <span className="hidden sm:inline">내 거래·에스크로</span>
+                  {(commerceState.deals?.length || 0) > 0 && (
+                    <span className="bg-emerald-500 text-slate-950 text-[10px] font-black px-1.5 rounded-full">
+                      {commerceState.deals.length}
+                    </span>
+                  )}
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setTravelOpen(true)}
-                  className="flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition"
+                  className="hidden md:flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-800 transition"
                 >
-                  <Plane size={13} className="text-sky-600" />
+                  <Plane size={13} />
                   <span>{t.travelBtn}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setGuideOpen(true)}
-                  className="flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                  className="hidden md:flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition"
                 >
-                  <BookOpen size={13} className="text-teal-700" />
-                  <span className="hidden sm:inline">{t.guide}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => { setPage(page === 'about' ? 'tenant' : 'about'); handleReset() }}
-                  className={`flex items-center gap-1 font-bold text-xs px-2.5 py-1.5 rounded-lg transition ${
-                    page === 'about'
-                      ? 'bg-teal-700 text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  <ShieldCheck size={13} className={page === 'about' ? 'text-teal-200' : 'text-teal-700'} />
-                  <span>{t.about}</span>
+                  <BookOpen size={13} className="text-teal-400" />
+                  <span>{t.guide}</span>
                 </button>
               </>
             )}
@@ -341,22 +448,22 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPage('tenant')}
-                className="flex items-center gap-1.5 bg-slate-900 text-white hover:bg-slate-800 font-bold text-xs px-3 py-1.5 rounded-lg transition"
+                className="flex items-center gap-1.5 bg-teal-600 text-white hover:bg-teal-500 font-extrabold text-xs px-3.5 py-1.5 rounded-xl transition"
               >
-                <ArrowLeft size={14} /> {t.backToTenant}
+                <ArrowLeft size={14} /> 매물 탐색으로 돌아가기
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setPage('realtor')}
-                className={`flex items-center gap-1.5 font-bold text-xs px-3 py-1.5 rounded-lg transition ${
+                className={`flex items-center gap-1.5 font-extrabold text-xs px-3 py-1.5 rounded-xl transition ${
                   agent
-                    ? 'bg-amber-400 hover:bg-amber-500 text-slate-950'
-                    : 'bg-teal-700 hover:bg-teal-800 text-white'
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                    : 'bg-teal-700 hover:bg-teal-600 text-white border border-teal-500/40'
                 }`}
               >
                 {agent ? <LayoutDashboard size={14} /> : <ShieldCheck size={14} />}
-                {agent ? t.realtorCenter : t.realtorLogin}
+                <span>{agent ? '판매자·중개 스튜디오' : '판매자·중개 등록'}</span>
               </button>
             )}
           </div>
@@ -366,15 +473,25 @@ export default function App() {
       {page === 'realtor' ? (
         <RealtorPortal
           agent={agent}
-          onLoginSuccess={handleLoginSuccess}
-          onLogout={handleLogout}
+          onLoginSuccess={(agentData) => {
+            setAgent(agentData)
+            localStorage.setItem(AGENT_KEY, JSON.stringify(agentData))
+          }}
+          onLogout={() => {
+            setAgent(null)
+            localStorage.removeItem(AGENT_KEY)
+          }}
           onBackToTenant={() => setPage('tenant')}
           cloudListings={cloudListings}
+          allListings={allListings}
           onListingsChanged={loadCloudData}
+          commerceState={commerceState}
+          onStartCheckout={(order) => setCheckoutOrder(order)}
+          onUpdateDealStatus={handleUpdateDealStatus}
+          onOpenSellerMembership={() => setMembershipModal({ open: true, tab: 'seller' })}
         />
       ) : (
         <>
-          {/* 2-Row Compact Filter Bar */}
           {page === 'tenant' && (
             <FilterBar
               filters={filters}
@@ -385,61 +502,65 @@ export default function App() {
               recentOnly={recentOnly}
               setRecentOnly={setRecentOnly}
               recentCount={recentIds.length}
+              vipOnly={vipOnly}
+              setVipOnly={setVipOnly}
               compareCount={compareIds.length}
               onOpenCompare={() => setCompareOpen(true)}
               sortBy={sortBy}
               setSortBy={setSortBy}
+              currency={currency}
+              setCurrency={setCurrency}
               onReset={handleReset}
               lang={lang}
             />
           )}
 
-          {/* Full-Screen Split: Left Feed (w-[420px]) + Real South Korea Map (flex-1) */}
-          <main className="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-112px)] min-w-0">
+          {/* Split Screen: Left Feed + Right Interactive Map */}
+          <main className="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-146px)] min-w-0">
             <section
               className={`${
                 mobileView === 'list' ? 'flex' : 'hidden'
-              } lg:flex flex-col w-full lg:w-[420px] shrink-0 lg:h-full border-r border-slate-200 bg-slate-50/70`}
+              } lg:flex flex-col w-full lg:w-[440px] shrink-0 lg:h-full border-r border-slate-200 bg-slate-50/80`}
             >
               <div className="flex-1 overflow-y-auto onethree-scroll p-3 space-y-2.5">
                 {page === 'about' ? (
-                  <AboutPage
-                    lang={lang}
-                    resetFilters={handleReset}
-                    onBack={() => setPage('tenant')}
-                  />
+                  <AboutPage lang={lang} resetFilters={handleReset} onBack={() => setPage('tenant')} />
                 ) : (
                   <>
-                    <div className="bg-teal-50/80 border border-teal-100 text-teal-900 rounded-xl px-3 py-2 text-[11px] font-semibold flex items-center justify-between gap-2">
-                      <span className="truncate">{t.trustBanner}</span>
+                    {/* Monetization & Trust Callout Banner */}
+                    <div className="bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 text-white rounded-2xl p-3 flex items-center justify-between gap-2 shadow-sm border border-teal-800/50">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black text-amber-300 flex items-center gap-1">
+                          <Sparkles size={11} /> {vipAccess ? 'VIP 멤버십 활성화됨 · 전 매물 열람 가능' : '에스크로 100% 보증 · VIP 시크릿 급매'}
+                        </p>
+                        <p className="text-[11px] text-slate-300 truncate mt-0.5">
+                          {vipAccess
+                            ? 'AI 등기부 리포트 및 VIP 오프마켓 매물이 모두 잠금해제되었습니다.'
+                            : 'Prime 구독 또는 단건 패스로 시크릿 급매 & 상위 등록을 이용하세요.'}
+                        </p>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setGuideOpen(true)}
-                        className="text-[10px] text-teal-800 font-extrabold underline shrink-0"
+                        onClick={() => setMembershipModal({ open: true, tab: vipAccess ? 'seller' : 'buyer' })}
+                        className="px-2.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black rounded-lg shrink-0 transition"
                       >
-                        {t.guide}
+                        {vipAccess ? '상위등록' : '혜택 보기'}
                       </button>
                     </div>
 
                     <div className="flex items-center justify-between px-1">
-                      <h2 className="text-xs font-extrabold text-slate-800">
+                      <h2 className="text-xs font-black text-slate-800">
                         {t.listingsHeader} ({filteredListings.length}{t.unitCount})
                       </h2>
-                      {cloudListings.length > 0 && (
-                        <span className="text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">
-                          {t.liveBadge} {cloudListings.length}{t.unitCount}
-                        </span>
-                      )}
+                      <span className="text-[10px] font-bold text-slate-500">
+                        {fxData.isLive ? '🟢 실시간 무료 환율 연동' : '⚡ Zero-Key 즉시 거래 모드'}
+                      </span>
                     </div>
 
                     {filteredListings.length === 0 ? (
-                      <div className="bg-white rounded-xl border p-8 text-center text-slate-500 text-xs space-y-2">
+                      <div className="bg-white rounded-2xl border p-8 text-center text-slate-500 text-xs space-y-2">
                         <p>{t.noResults}</p>
-                        <button
-                          type="button"
-                          onClick={handleReset}
-                          className="text-xs font-bold text-teal-700 underline px-3 py-1"
-                        >
+                        <button type="button" onClick={handleReset} className="text-xs font-bold text-teal-700 underline px-3 py-1">
                           {t.resetFilters}
                         </button>
                       </div>
@@ -457,6 +578,11 @@ export default function App() {
                             isHighlighted={hoveredListingId === item.id}
                             onHover={setHoveredListingId}
                             lang={lang}
+                            currency={currency}
+                            rates={fxData.rates}
+                            boostTier={getListingBoostTier(item, commerceState)}
+                            hasVipAccess={vipAccess}
+                            hasActiveEscrow={activeEscrowListingIds.has(String(item.id))}
                           />
                         ))}
                       </div>
@@ -487,11 +613,7 @@ export default function App() {
                     })}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setCompareIds([])}
-                      className="text-[11px] font-semibold text-slate-400 hover:text-slate-700 px-1.5"
-                    >
+                    <button type="button" onClick={() => setCompareIds([])} className="text-[11px] font-semibold text-slate-400 hover:text-slate-700 px-1.5">
                       {t.reset}
                     </button>
                     <button
@@ -509,7 +631,7 @@ export default function App() {
             <section
               className={`${
                 mobileView === 'map' ? 'block h-[calc(100vh-140px)]' : 'hidden'
-              } lg:block flex-1 lg:h-[calc(100vh-112px)] lg:sticky lg:top-[112px] p-0 lg:p-2 min-w-0`}
+              } lg:block flex-1 lg:h-[calc(100vh-146px)] p-0 lg:p-2 min-w-0`}
             >
               <KoreaMap
                 listings={filteredListings}
@@ -520,6 +642,9 @@ export default function App() {
                 hoveredListingId={hoveredListingId}
                 onHoverListing={setHoveredListingId}
                 lang={lang}
+                currency={currency}
+                rates={fxData.rates}
+                commerceState={commerceState}
               />
             </section>
           </main>
@@ -529,15 +654,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileView(mobileView === 'list' ? 'map' : 'list')}
-              className="min-h-[44px] bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-full shadow-xl font-bold text-xs flex items-center gap-2 border border-slate-700"
+              className="min-h-[44px] bg-slate-950 hover:bg-slate-900 text-white px-5 py-2.5 rounded-full shadow-2xl font-extrabold text-xs flex items-center gap-2 border border-teal-500/40"
             >
               {mobileView === 'list' ? (
                 <>
-                  <Map size={15} className="text-teal-400" /> 🗺️ {t.mapView}
+                  <Map size={15} className="text-teal-400" /> 지도 보기
                 </>
               ) : (
                 <>
-                  <List size={15} className="text-teal-400" /> 📋 {t.listView}
+                  <List size={15} className="text-teal-400" /> 목록 보기
                 </>
               )}
             </button>
@@ -549,7 +674,12 @@ export default function App() {
         <ListingModal
           listing={selectedListing}
           initialLang={lang}
+          currency={currency}
+          rates={fxData.rates}
+          commerceState={commerceState}
           onClose={() => setSelectedListing(null)}
+          onStartCheckout={(order) => setCheckoutOrder(order)}
+          onOpenMembership={(tab) => setMembershipModal({ open: true, tab: tab || 'buyer' })}
         />
       )}
 
@@ -562,6 +692,36 @@ export default function App() {
           lang={lang}
         />
       )}
+
+      <MembershipHubModal
+        isOpen={membershipModal.open}
+        initialTab={membershipModal.tab}
+        commerceState={commerceState}
+        listings={allListings}
+        onClose={() => setMembershipModal({ ...membershipModal, open: false })}
+        onStartCheckout={(order) => {
+          setMembershipModal({ ...membershipModal, open: false })
+          setCheckoutOrder(order)
+        }}
+      />
+
+      <MyDealsModal
+        isOpen={dealsOpen}
+        commerceState={commerceState}
+        onClose={() => setDealsOpen(false)}
+        onUpdateDealStatus={handleUpdateDealStatus}
+        onOpenMembership={(tab) => setMembershipModal({ open: true, tab })}
+      />
+
+      <PaymentCheckoutModal
+        isOpen={Boolean(checkoutOrder)}
+        order={checkoutOrder}
+        commerceState={commerceState}
+        currency={currency}
+        rates={fxData.rates}
+        onClose={() => setCheckoutOrder(null)}
+        onComplete={handleCheckoutComplete}
+      />
 
       <ExpatGuideModal isOpen={guideOpen} onClose={() => setGuideOpen(false)} lang={lang} />
 
